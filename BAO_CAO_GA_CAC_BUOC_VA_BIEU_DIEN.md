@@ -61,14 +61,14 @@ ngày/giờ/phòng/giảng viên — bốn thứ đó là thứ GA *sinh ra* và
 [
   { "prof":   { "id": 1, "name": "Nguyễn Văn An",
                 "subjects": [1, 2, 4, 6, 9],
-                "busy": [ {"day": 0, "start": 0, "end": 1}, ... ] }},
+                "busy": [] }},
   { "course": { "id": 1, "name": "Lập trình hướng đối tượng" }},
   { "room":   { "name": "Phòng 201" }},
   { "class":  { "course": 1, "duration": 3 }}
 ]
 ```
 
-Vòng lặp trong `Configuration.parseFile` (`model/Configuration.py:211`) chỉ làm một việc: nhìn key
+Vòng lặp trong `Configuration.parseFile` (`model/Configuration.py:206`) chỉ làm một việc: nhìn key
 (`prof` / `course` / `room` / `class`) rồi gọi hàm parse tương ứng và nhét kết quả vào đúng bình chứa.
 
 **Bộ mini dùng suốt tài liệu này** (12 dòng, lưu tạm thành `mini5.json`):
@@ -123,7 +123,7 @@ bộ dữ liệu mới trong cùng tiến trình, ID được đánh lại từ 
 ID 4, 5, 6 và mọi chỉ số ô tính theo `numberOfRooms` sẽ lệch.
 
 **Thứ tự trong tệp là một yêu cầu, không phải sở thích**: `class` được xử lý ngay khi gặp và tra môn bằng
-`getCourseById(cid)` (`Configuration.py:179`), nên **mọi object `course` phải đứng trước object `class`
+`getCourseById(cid)` (`Configuration.py:69`), nên **mọi object `course` phải đứng trước object `class`
 mà nó tham chiếu**. Với `prof` thì không ràng buộc, vì lớp không còn giữ giảng viên cài sẵn.
 
 ### 2.4 Hai cấu trúc tra cứu được *dựng thêm*, không có trong tệp
@@ -139,8 +139,8 @@ for professor in self._professors.values():
 Với bộ mini: `{1: [Cô A, Thầy B], 2: [Cô A]}` — Nghĩa là **môn Lý chỉ một người dạy được**.
 Đây là *toàn bộ* không gian mà gen giảng viên được phép rút: `Schedule._randomProfessorFor` gọi
 `getProfessorsByCourse(lop.Course.Id)` rồi `randrange` trong danh sách đó. Nếu một môn không có ai dạy,
-danh sách rỗng ⇒ lớp nhận `None` ⇒ **không sinh vi phạm G và không sinh phạt B** (cả hai hàm đều bỏ qua
-`prof is None`) — tức là im lặng chấp nhận, không báo lỗi.
+danh sách rỗng ⇒ lớp nhận `None` ⇒ **không sinh vi phạm G, không sinh phạt B và không được cộng
+tải cho C** (các hàm đều bỏ qua `prof is None`) — tức là im lặng chấp nhận, không báo lỗi.
 
 **(b) `BusySlots`: dải → tập ô rời rạc**
 
@@ -154,8 +154,8 @@ for t in range(int(start), int(end) + 1):      # bao gồm cả end
 
 | Trong tệp | Sau parse | Số ô |
 |---|---|---:|
-| `{"day":0,"start":1,"end":2}` | `{(0,1), (0,2)}` | 2 |
-| Nguyễn Văn An: 5 dải `start 0 end 1`, mỗi ngày 0..4 | 10 ô | 10 |
+| `{"day":0,"start":1,"end":2}` (bộ mini, Cô A) | `{(0,1), (0,2)}` | 2 |
+| `GaSchedule.json` hiện tại: cả 5 giảng viên đều có `"busy": []` | `set()` rỗng | 0 |
 
 **Dạng dải không còn tồn tại sau bước này.** Mọi kiểm tra về sau (`Professor.isBusyAt(day, time)`,
 phạt B, lưới tô màu trong HTML) đều làm việc trên **tập ô rời rạc**, tra O(1). Đây là một ví dụ điển hình
@@ -270,7 +270,7 @@ Schedule
 ├── _classes      : dict  6 / 48   lop → index ô MỞ ĐẦU     ← gen vị trí
 ├── _professors   : dict  6 / 48   lop → Professor          ← gen giảng viên
 ├── _criteria     : np.bool  18 / 144 = 3 × số lớp          ← cờ, class-major
-└── _fitness      : float                                    = Σcờ / (3 × số lớp) − phạt
+└── _fitness      : float                                    = (Σcờ − phạt B − phạt C) / (3 × số lớp)
 ```
 
 `_slots` **không chứa thông tin mới**: nó được dựng từ `_classes` và được cập nhật song song mỗi khi một
@@ -322,8 +322,11 @@ Chuỗi cờ in ra: `111101111111111101`, tách nhóm ba →
 | 5 | ✔ | ✗ | ✔ | cùng cặp vi phạm với lớp 1 |
 
 ```
-cờ đạt = 16 / 18 ;  phạt mềm = 0  (lớp 1 và 5 ở ngày 3, Cô A chỉ bận ngày 0)
-fitness = 16 / 18 = 0,888889        ✔ khớp Schedule.fitness
+cờ đạt = 16 / 18 ;  B = 0 (lớp 1 và 5 ở ngày 3, Cô A chỉ bận ngày 0)
+tải C: Cô A 10 tiết (5 lớp), Thầy B 2 tiết (1 lớp) → target = 12 / 2 = 6
+  lệch: |10 − 6| = 4 và |2 − 6| = 4 → vượt dung sai 1: 3 + 3 = 6
+  imbalance = 6 / (2 × 12) = 0,25 → phạt C = 0,5 × 0,25 = 0,125
+fitness = (16 − 0 − 0,125) / 18 = 0,881944        ✔ khớp Schedule.fitness
 ```
 
 Lớp 0 không có cờ P sai dù `index 23` cạnh lớp khác: các ô `23,24` chỉ có một mình nó.
@@ -336,6 +339,7 @@ lớp 3: index 106 → (4, 0, 2)  chiếm 106, 107   GV Cô A
 lớp 4: index 105 → (4, 0, 1)  chiếm 105, 106   GV Thầy B
         ⇒ ô 106 = [lớp 3, lớp 4]  ⇒ len > 1 ⇒ mất P cả hai
         ⇒ G không sao vì hai giảng viên khác nhau
+tải C: Cô A 6 tiết, Thầy B 6 tiết → cân bằng, phạt C = 0
 fitness = 16 / 18 = 0,888889
 ```
 
@@ -427,15 +431,18 @@ Ví dụ: cá thể `seed 2` ở §4.3 là kết quả của đúng phép này �
 | G | `timeId = ngày × (13 × NR) + offset`, rồi `dur` ô × `NR` phòng qua `timeId += 13`; so giảng viên của từng lớp tìm thấy | `O(dur × NR)` |
 | N | `timeId <= 6 < timeId + dur` — chỉ cần offset và `dur` | O(1) |
 | B | `dur` lần `Professor.isBusyAt(ngày, offset + i)` trên `BusySlots` (tập ô), **dừng ở ô đầu tiên dính** | `O(dur)` |
+| C | `Criteria.teachingBalance(configuration, classes, professors)`: cộng tải từng GV đủ điều kiện (`eligibleProfessorIds()`), tính `target`, phần vượt `balanceTolerance` và `imbalance` | `O(số lớp + số GV)` |
 
 ```python
-điểm = Σ (1 nếu cờ đạt, else 1 - weights[i])  −  0,2 × (số lớp dính bận)
+điểm = Σ (1 nếu cờ đạt, else 1 - weights[i])
+       − 0,2 × (số lớp dính bận) − 0,5 × imbalance
 fitness = điểm / len(_criteria)
 ```
 
-**Ví dụ mini (cá thể §4.3)**: 16/18 cờ đạt, 0 lớp bận ⇒ `0,888889`.
-**Ví dụ mini khác** — cá thể `seed 3` trong §6.4 dưới: 14/18 cờ đạt và **2** lớp dính bận Cô A
-⇒ `(14 − 0,4) / 18 = 0,755556`.
+**Ví dụ mini (cá thể §4.3)**: 16/18 cờ đạt, 0 lớp bận, nhưng tải 10–2 nên `imbalance = 0,25`,
+phạt C = `0,125` ⇒ `(16 − 0 − 0,125) / 18 = 0,881944`.
+**Ví dụ mini khác** — cá thể `seed 3` trong §6.4 dưới: 14/18 cờ đạt, **2** lớp dính bận Cô A, tải 8–4
+⇒ phạt B `0,4`, phạt C `0,041667` ⇒ `(14 − 0,4 − 0,041667) / 18 = 0,753241`.
 
 ### Bước 3 — Lựa chọn cha mẹ: chỉ đọc `_chromosomes`, không sửa gì
 
@@ -471,8 +478,8 @@ Vì một lớp **đi cả cụm** (vị trí + giảng viên), con luôn hợp 
 
 | | Fitness | Chuỗi cờ | Gen vị trí (lớp 0..5) |
 |---|---:|---|---|
-| Cha | 0,755556 | `111001111111111001` | `63, 0, 89, 74, 9, 1` |
-| Mẹ | 0,988889 | `111111111111111111` | `53, 75, 49, 14, 91, 105` |
+| Cha | 0,753241 | `111001111111111001` | `63, 0, 89, 74, 9, 1` |
+| Mẹ | 0,986574 | `111111111111111111` | `53, 75, 49, 14, 91, 105` |
 | **Con** | **0,866667** | `111111111101111101` | `63, 75, 49, 14, 91, 1` |
 
 Đọc từng cột:
@@ -483,15 +490,17 @@ con        63    75    49    14    91     1
 nguồn     CHA   MẸ    MẸ    MẸ    MẸ   CHA      ← cắt sau lớp 0 và sau lớp 4
 ```
 
-* Cha (0,755556) sai 4 cờ: lớp 1 và lớp 5 **vừa trùng phòng vừa trùng Cô A** ở ngày 0 (lớp 1 chiếm ô `0,1`;
-  lớp 5 chiếm ô `1,2`; ô `1` có `[lớp 1, lớp 5]`). Cha còn 2 lớp dính bận Cô A ⇒ `(14 − 0,4)/18`.
-* Mẹ hoàn hảo về cứng (18/18) nhưng 1 lớp dính bận ⇒ `(18 − 0,2)/18 = 0,988889`.
+* Cha (0,753241) sai 4 cờ: lớp 1 và lớp 5 **vừa trùng phòng vừa trùng Cô A** ở ngày 0 (lớp 1 chiếm ô `0,1`;
+  lớp 5 chiếm ô `1,2`; ô `1` có `[lớp 1, lớp 5]`). Cha còn 2 lớp dính bận Cô A và tải 8–4
+  ⇒ `(14 − 0,4 − 0,041667)/18 = 0,753241`.
+* Mẹ sạch cứng (18/18), nhưng 1 lớp dính bận Cô A và tải 4–8 ⇒ `(18 − 0,2 − 0,041667)/18 = 0,986574`.
 * Con: bốn lớp giữa lấy từ mẹ nên **sạch vi phạm phòng**; cặp phòng–GV hỏng của cha bị tách, nhưng
   lớp 5 lấy từ cha (ngày 0, P1, offset 1–2) lại rơi đúng khung mà lớp 3 lấy từ mẹ đang chiếm
   (ngày 0, P2, offset 1–2) — **cả hai đều của Cô A** ⇒ một cặp G mới, **mất 2 cờ**.
-  Kèm 2 lớp dính bận Cô A (lớp 3 từ mẹ, lớp 5 từ cha) ⇒ `(16 − 0,4)/18 = 0,866667`.
+  Kèm 2 lớp dính bận Cô A (lớp 3 từ mẹ, lớp 5 từ cha), nhưng tải con chia đều 6–6 nên phạt C = 0
+  ⇒ `(16 − 0,4 − 0)/18 = 0,866667`.
 
-Bài học của ví dụ: **con không chắc tốt hơn cha mẹ tốt nhất** (0,867 < 0,989). Đây chính là lý do cần
+Bài học của ví dụ: **con không chắc tốt hơn cha mẹ tốt nhất** (0,866667 < 0,986574). Đây chính là lý do cần
 Bước 7 — con chỉ *được* vào quần thể, còn elit thì không bao giờ bị mất.
 
 ### Bước 5 — Đột biến: sửa `_classes`, `_professors` và chỉ mục phụ `_slots`
@@ -513,7 +522,7 @@ for j in range(dur):  slots[ô_mới + j].append(lop)                           
 self._classes[lop] = ô_mới
 ```
 
-**Ví dụ thật, bộ mini**: vẫn cá thể `seed 2` của §4.3 (0,888889), gọi `mutation(1, 100)` với
+**Ví dụ thật, bộ mini**: vẫn cá thể `seed 2` của §4.3 (0,881944), gọi `mutation(1, 100)` với
 `numpy.random.seed(2)` — dời đúng **một** lớp:
 
 | | Trước | Sau |
@@ -521,7 +530,9 @@ self._classes[lop] = ô_mới
 | Lớp bị dời | lớp 5: `index 100` → (ngày 3, P2, offset 9), GV **Cô A** | `index 2` → (ngày 0, P1, offset 2), GV **Thầy B** |
 | Các lớp khác | không đổi | không đổi |
 | Chuỗi cờ | `111101111111111101` | `111111111111111111` |
-| Fitness | 0,888889 | **1,000000** |
+| Tải GV (Cô A / Thầy B) | 10 / 2 tiết → phạt C 0,125 | 8 / 4 tiết → phạt C 0,041667 |
+| Phạt B | 0 | 0 |
+| Fitness | 0,881944 | **0,997685** |
 
 Điều đáng học nằm ở chỗ **chỉ một lớp bị đụng mà hai cờ cùng được sửa**:
 
@@ -530,6 +541,9 @@ cờ G của lớp 1 (không bị dời) cũng chuyển từ ✗ thành ✔
 → vì lớp 1 bị ✗ là DO lớp 5; lớp 5 rời khỏi (ngày 3, offset 10) thì lớp 1 sạch.
 cờ G của chính lớp 5 cũng ✔ — nó sang ngày 0, nơi Thầy B chưa có lớp nào.
 và nó KHÔNG dính phạt B: Thầy B có BusySlots rỗng.
+phạt C giảm từ 0,125 xuống 0,041667 nhưng KHÔNG về 0: lớp 5 chuyển từ Cô A
+sang Thầy B nên tải đổi từ 10–2 thành 8–4, vẫn lệch quá dung sai 1 tiết.
+⇒ fitness = (18 − 0 − 0,041667) / 18 = 0,997685, chưa phải 1,0.
 ```
 
 ⇒ **Fitness không tách theo lớp.** Hệ quả thực hành: không thể "sửa cục bộ rồi tính incremental" một cách
@@ -575,18 +589,22 @@ if repeat >= maxStagnation: break
 
 **Ví dụ mini, điều kiện ① kích hoạt rất nhanh.** Chạy GA trên bộ mini với
 `N = 40, trackBest = 3, replaceByGeneration = 4, k = 2, mutationSize = 1, p_c = 80, p_m = 30,
-maxIterations = 80, maxStagnation = 80`, `numpy.random.seed(2)`:
+maxIterations = 80, maxStagnation = 80`, `numpy.random.seed(2)`. Một lần đo thực tế (Python `random`
+được `run()` mồi lại theo đồng hồ nên số thế hệ và diễn biến có thể khác giữa các lần chạy):
 
 ```
-số thế hệ được ghi vào Trace._history : 1
-fitness tốt nhất                      : 1,000000
+số thế hệ được ghi vào Trace._history : 2
+fitness tốt nhất                      : 1,000000   (thế hệ 1: 0,997685; thế hệ 2: 1,000000)
 đếm theo tiêu chí (counts)             : (6, 6, 6) / 6 lớp   ← P, G, N đều đủ
 cờ của cá thể thắng                    : 111111111111111111
+tải giảng viên                         : Cô A 6 tiết, Thầy B 6 tiết (phạt C = 0)
 ```
 
-Bài học từ chính ví dụ này: với bài toán **nhẹ** (6 lớp, sức chứa dùng 10 %), GA chạm lịch hoàn hảo sau
-**một** thế hệ rồi dừng ngay ở đầu thế hệ thứ hai vì `1,0 > 0,999`. Bộ 48 lớp thì ngược lại — cùng cấu
-trúc vòng lặp nhưng đi hàng trăm thế hệ (bảng hội tụ thực đo ở bản 1, §9.2).
+Bài học từ lần đo này: với bài toán **nhẹ** (6 lớp, sức chứa dùng 10 %), GA chạm lịch hoàn hảo rất
+sớm (thế hệ 1 đã đủ 18/18 cờ nhưng còn phạt C 0,041667 do tải 8–4; sang thế hệ 2 đạt `1,0`), rồi dừng
+ngay ở đầu vòng kế tiếp vì `1,0 > 0,999`. Trong các lần kiểm chứng, fitness cuối `1,0` với tải 6–6
+lặp lại ổn định, còn số thế hệ cần thiết có thể thay đổi (có lần lịch sử ghi 6 thế hệ). Bộ 48 lớp thì
+ngược lại — cùng cấu trúc vòng lặp nhưng đi hàng trăm thế hệ (bảng hội tụ thực đo ở bản 1, §9.2).
 
 Cũng từ ví dụ này thấy rõ **cột N luôn đầy** trên mọi bộ dữ liệu, vì `randomTime` loại offset nghỉ trưa
 ngay khi sinh gen, `repair` dùng lại chính `randomTime`, và `crossover` chỉ nguyên khối đã hợp lệ của cha
@@ -603,14 +621,15 @@ bối khi đối chiếu bảng bước với log.
 
 `HtmlOutput` đọc `Trace.get_history()` (bản sao, để không sửa lịch sử đang dùng) và dựng: biểu đồ fitness,
 lưới "qua các bước" (điều hướng bằng phím mũi tên), bảng thời khoá biểu theo phòng (các tiết liền nhau
-cùng môn được gộp `rowspan`, **không bao giờ gộp qua dòng nghỉ trưa 7**), badge tiêu chí và ô bị phạt B.
+cùng môn được gộp `rowspan`, **không bao giờ gộp qua dòng nghỉ trưa 7**), badge tiêu chí, ô bị phạt B,
+badge lệch tải C trên bảng giảng viên và bảng thống kê ràng buộc mềm B–C.
 
 ---
 
 ## 7. Điều mô hình biểu diễn được và không biểu diễn được
 
 **Biểu diễn được** (và GA tối ưu trực tiếp): trùng phòng (P), trùng lịch giảng viên (G), tránh nghỉ trưa
-(N), tránh khung bận của giảng viên (B).
+(N), tránh khung bận của giảng viên (B), cân bằng số tiết giữa các giảng viên đủ điều kiện (C).
 
 **Không biểu diễn được** — cần nói rõ vì đây là giới hạn *của cấu trúc*, không phải của giải thuật:
 
@@ -619,9 +638,12 @@ cùng môn được gộp `rowspan`, **không bao giờ gộp qua dòng nghỉ t
 | Sức chứa phòng theo số sinh viên | `Room` chỉ có `Id`, `Name`; không có sức chứa; một ô chỉ hỏi "rỗng hay chưa", không hỏi "chứa đủ X SV không" |
 | Một môn học phải chia thành nhiều buổi trong tuần | `CourseClass` **là** một buổi `dur` tiết liền; "môn có 5 lớp" biểu diễn bằng 5 object `class` riêng, không có quan hệ nhóm |
 | Sinh viên cùng nhóm không được xếp trùng hai môn | không có khái niệm nhóm SV trong mô hình (ràng buộc nhóm SV từng tồn tại và đã bị bỏ) |
-| Cân bằng số tiết giữa các giảng viên | không có tiêu chí nào nhìn **tổng** tiết của một `Professor`; gen GV chỉ bị phạt khi *xếp chồng* hoặc *dính bận* |
 | Phòng nào phù hợp môn nào (thực hành/lý thuyết) | `CourseClass` không mang loại phòng; mọi phòng ngang nhau với mọi lớp |
 | Nhiều tuần / luân phiên | mô hình là **một tuần lặp lại**, `DAYS_NUM = 5` và không có trục tuần |
+
+> **Ghi chú dữ liệu mẫu:** `GaSchedule.json` hiện tại để `"busy": []` ở cả 5 giảng viên, nên ràng buộc mềm B
+> có mặt trong biểu diễn và trong công thức fitness nhưng đóng góp 0 điểm phạt trên bộ thật; bộ mini
+> (Cô A có `BusySlots = {(0,1), (0,2)}`) là nơi minh hoạ B hoạt động thực sự.
 
 Và ba giới hạn *kỹ thuật* của chính biểu diễn đã kiểm chứng ở §2.6 (durations ≥ 7 crash, class trỏ môn
 lỗi thành `None` lặng lẽ, prof lỗi crash tức thì).
@@ -639,7 +661,8 @@ lỗi thành `None` lặng lẽ, prof lỗi crash tức thì).
 | "Phòng có trùng không" | cờ P | `_criteria[k*3 + 0]` | `Criteria.isRoomOverlapped` |
 | "Thầy/cô có trùng lịch không" | cờ G | `_criteria[k*3 + 1]` | `Criteria.isOverlappedProf` |
 | "Có đè giờ trưa không" | cờ N | `_criteria[k*3 + 2]` | `Criteria.isInLunchBreak` |
-| "Thầy/cô đang bận giờ đó" | ràng buộc mềm | `Professor.BusySlots : set` | `Professor.isBusyAt` + vòng phạt ở `calculateFitness` |
+| "Thầy/cô đang bận giờ đó" | ràng buộc mềm B | `Professor.BusySlots : set` | `Professor.isBusyAt` + vòng phạt ở `calculateFitness` |
+| "Tải giảng viên có cân bằng không" | ràng buộc mềm C | `Criteria.teachingBalance`, `Configuration.eligibleProfessorIds` | `Criteria.teachingBalance` + vòng phạt ở `calculateFitness` |
 | "Phương án này tốt cỡ nào" | scalar | `Schedule._fitness` | `Schedule.calculateFitness` |
 | "Ai là cha/mẹ, ai sống sót" | quần thể + elit | `_chromosomes`, `_bestChromosomes`, `_bestFlags` | `selection`, `replacement`, `addToBest` |
 | "Tiến trình ra sao" | vết thế hệ | `Trace._history` | `Trace._record` → `HtmlOutput` |
@@ -685,39 +708,42 @@ def show(tag, ch):
 
 # §4.3 — hai cá thể đầu của quần thể seed 2
 np.random.seed(2)
-show("cha ", proto.makeNewFromPrototype())      # 0.888889 111101111111111101 [23,88,72,56,82,100]
-show("me  ", proto.makeNewFromPrototype())      # 0.888889 111111111011011111 [68,8,93,106,105,11]
+show("cha ", proto.makeNewFromPrototype())      # 0.881944 111101111111111101 [23,88,72,56,82,100] [1,1,2,1,1,1]
+show("me  ", proto.makeNewFromPrototype())      # 0.888889 111111111011011111 [68,8,93,106,105,11] [2,1,1,1,2,2]
 
 # §3.2 — một cá thể CÓ trùng phòng: ô 126 chứa hai lớp
 np.random.seed(7)
 y = proto.makeNewFromPrototype()
 print("seed7", round(y.fitness, 6), [int(y.classes[cc]) for cc in CL],
-      [cc.Id for cc in y.slots[126]])          # [125, 100, 126, 36, 113, 22] và ô 126 = [0, 2]
+      [cc.Id for cc in y.slots[126]])          # 0.770833 [125,100,126,36,113,22] [0, 2]
 
 # §6.4 — lai ghép 2 điểm, chắc chắn xảy ra (p = 100)
 np.random.seed(3)
 d = proto.makeNewFromPrototype(); m = proto.makeNewFromPrototype()
-show("con ", d.crossover(m, 2, 100))            # 0.866667 111111111101111101 [63,75,49,14,91,1]
+show("cha3", d)                                 # 0.753241 111001111111111001 [63,0,89,74,9,1] [2,1,2,1,1,1]
+show("me3 ", m)                                 # 0.986574 111111111111111111 [53,75,49,14,91,105] [2,1,2,1,2,2]
+show("con ", d.crossover(m, 2, 100))            # 0.866667 111111111101111101 [63,75,49,14,91,1] [2,1,2,1,2,1]
 
-# §6.5 — đột biến dời 1 lớp: 0.888889 -> 1.000000
+# §6.5 — đột biến dời 1 lớp: 0.881944 -> 0.997685
 np.random.seed(2); x = proto.makeNewFromPrototype()
 np.random.seed(2); x.mutation(1, 100)
-show("sau ", x)                                 # 1.0 111111111111111111 [23,88,72,56,82,2]
+show("sau ", x)                                 # 0.997685 111111111111111111 [23,88,72,56,82,2] [1,1,2,1,1,2]
 
-# §6.7 — chạy GA trên mini
+# §6.7 — chạy GA trên mini (vòng tiến hoá không tái lập từng bước vì run() mồi lại Python RNG)
 Trace.reset(); np.random.seed(2); random.seed(2)
 alg = GeneticAlgorithm(conf, numberOfChromosomes=40, trackBest=3, replaceByGeneration=4,
                        numberOfCrossoverPoints=2, mutationSize=1, crossoverProbability=80,
                        mutationProbability=30, maxIterations=80, maxStagnation=80)
 with contextlib.redirect_stdout(io.StringIO()):
     alg.run()
-print(len(Trace.get_history()), round(alg.result.fitness, 6))     # 1 1.0
+print(len(Trace.get_history()), round(alg.result.fitness, 6))     # số thế hệ tùy lần chạy (lần đo mẫu: 2); fitness cuối: 1.0
 ```
 
-Kết quả in ra là **đúng các con số đã dùng trong tài liệu**. Lưu ý: `Schedule` dùng `numpy.random`, còn
-`selection`/`replacement` dùng Python `random` — vì `run()` mồi lại Python RNG theo đồng hồ, phần *vòng
-tiến hoá* không tái lập từng chữ số giữa các lần chạy; các ví dụ **một cá thể / một phép toán** ở trên thì
-có, vì chúng chỉ dùng `numpy.random` và được mồi tường minh.
+Các ví dụ **một cá thể / một phép toán** in ra đúng các con số đã dùng trong tài liệu và tái lập được
+vì chúng chỉ dùng `numpy.random` với seed tường minh. Riêng phần chạy GA đầy đủ: fitness cuối `1.0`
+(tải 6–6) lặp lại ổn định trong các lần kiểm chứng, nhưng số ảnh trong `Trace.get_history()` có thể
+khác (lần đo mẫu: 2; có lần: 6) vì `selection`/`replacement` dùng Python `random` và `run()` mồi lại
+RNG này theo đồng hồ, còn `Schedule` dùng `numpy.random`.
 
 **Bảng quy chiếu nhanh bộ mini ↔ bộ thật**
 

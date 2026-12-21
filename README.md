@@ -4,7 +4,7 @@ Lập thời khóa biểu học bằng thuật toán di truyền với Python
 
 # Giới thiệu
 
-Lập thời khóa biểu là một bài toán NP-khó. Bài toán này có thể được giải bằng thuật toán tìm kiếmheuristic để tìm ra phương án tối ưu, nhưng cách đó chỉ hiệu quả với những trường hợp đơn giản. Với dữ liệu đầu vào và yêu cầu phức tạp hơn, việc tìm ra một phương án tốt có thể mất khá lâu, hoặc thậm chí không thể thực hiện được. Đây là lúc thuật toán di truyền bước vào cuộc. Trong tài liệu này, tôi giả định rằng bạn đã quen thuộc với các khái niệm cơ bản của thuật toán di truyền, nên sẽ không mô tả lại chi tiết, vì điều đó đã được trình bày rất nhiều lần trước đây.
+Lập thời khóa biểu là một bài toán NP-khó. Bài toán này có thể được giải bằng thuật toán tìm kiếm heuristic để tìm ra phương án tối ưu, nhưng cách đó chỉ hiệu quả với những trường hợp đơn giản. Với dữ liệu đầu vào và yêu cầu phức tạp hơn, việc tìm ra một phương án tốt có thể mất khá lâu, hoặc thậm chí không thể thực hiện được. Đây là lúc thuật toán di truyền bước vào cuộc. Trong tài liệu này, tôi giả định rằng bạn đã quen thuộc với các khái niệm cơ bản của thuật toán di truyền, nên sẽ không mô tả lại chi tiết, vì điều đó đã được trình bày rất nhiều lần trước đây.
 
 # Bối cảnh
 
@@ -16,21 +16,21 @@ Khi lập thời khóa biểu, bạn phải tính đến nhiều yêu cầu: s�
 2. Không giảng viên nào được có hai lớp học cùng lúc.
 
 **Ràng buộc mềm** (có thể bị vi phạm mà lịch vẫn khả thi), trong mô tả kinh điển của bài
-toàn gồm:
+toán gồm:
 
 1. Thời gian giảng viên muốn dạy.
 2. Phòng học giảng viên muốn dùng.
 3. Mức độ phân bố (theo thời gian hoặc không gian) của các lớp học dành cho giảng viên.
 
 Ràng buộc cứng và ràng buộc mềm phụ thuộc vào tình huống cụ thể. Bản hiện tại cài đặt ba
-ràng buộc cứng `P`, `G`, `N` và **một** ràng buộc mềm `B` — không xếp lớp vào khung giờ
-giảng viên báo bận; ba ràng buộc mềm kinh điển còn lại chưa được hiện thực. Ràng buộc
-mềm luôn có trọng số phạt **nhỏ hơn** ràng buộc cứng — xem mục "Trọng số tiêu chí".
+ràng buộc cứng `P`, `G`, `N` và **hai** ràng buộc mềm: `B` — không xếp lớp vào khung giờ
+giảng viên báo bận; `C` — cân bằng số tiết dạy giữa các giảng viên. Ràng buộc mềm luôn
+có trọng số phạt **nhỏ hơn** ràng buộc cứng — xem mục "Trọng số tiêu chí".
 
 # Các đối tượng của thời khóa biểu
 
 **Giảng viên (`Professor`)**
-Lớp `Professor` có mã và tên của giảng viên. Nó cũng chứa danh sách các lớp mà giảng viên đó phụ trách dạy.
+Lớp `Professor` có mã, tên, tập môn có thể giảng dạy (`Subjects`) và lịch bận (`BusySlots`). Lớp học phần không gắn sẵn giảng viên; giảng viên được gán động trong nhiễm sắc thể.
 
 **Phòng học (`Room`)**
 Lớp `Room` có mã và tên của phòng học. Mã định danh được sinh ra tự động bên trong.
@@ -39,7 +39,7 @@ Lớp `Room` có mã và tên của phòng học. Mã định danh được sinh
 Lớp `Course` có mã và tên của môn học.
 
 **Lớp học (`CourseClass`)**
-Đối tượng `CourseClass` giữ tham chiếu tới môn học mà lớp thuộc về, tham chiếu tới giảng viên phụ trách dạy và thời lượng của lớp (tính bằng giờ).
+Đối tượng `CourseClass` giữ tham chiếu tới môn học mà lớp thuộc về và thời lượng của lớp (tính bằng số tiết liền nhau). Giảng viên không thuộc `CourseClass` mà do nhiễm sắc thể gán khi xếp lịch.
 
 **Nhiễm sắc thể (`Chromosome`)**
 Việc đầu tiên cần cân nhắc khi làm việc với thuật toán di truyền là cách biểu diễn lời giải sao cho thuận tiện cho các phép toán lai ghép (crossover) và biến dị (mutation). Đồng thời, ta cũng cần biết lời giải đó tốt đến đâu, nói cách khác là phải tính được giá trị độ thích nghi (fitness) của lời giải.
@@ -71,27 +71,28 @@ ràng buộc cứng). Cách tính phần cứng như sau:
 
 Tổng điểm của một thời khóa biểu là tổng số điểm của tất cả các lớp, sau khi trừ phạt của
 ràng buộc mềm. Giá trị độ thích nghi được tính bằng `điểm_lịch / điểm_tối_đa`, trong đó
-`điểm_lịch = điểm cứng − tổng phạt mềm` và `điểm_tối_đa = số_lớp_học × 3`. Vì mỗi phạt mềm
-đều nhỏ hơn 1 điểm nên độ thích nghi vẫn nằm trong khoảng từ 0 đến 1.
+`điểm_lịch = điểm cứng − tổng phạt mềm` và `điểm_tối_đa = số_lớp_học × 3`. Vì một vi phạm
+mềm có trọng số nhỏ hơn 1 điểm và tổng phạt của ràng buộc cân bằng `C` bị chuẩn hoá không
+quá `0.5` điểm, độ thích nghi vẫn nằm trong khoảng từ 0 đến 1 khi lịch không vi phạm cứng.
 
-> **Lưu ý về cơ chế phạt:** Vì các ràng buộc cứng chỉ bị trừ điểm chứ không bị loại bỏ nhiệm vụ, nên luôn tồn tại một lời giải khả thi. Thuật toán tiến dần đưa giá trị độ thích nghi về gần 1, và dừng lại khi đạt ngưỡng (mặc định là 0,999).
+> **Lưu ý về cơ chế phạt:** Vì các ràng buộc cứng chỉ bị trừ điểm chứ không loại bỏ cá thể, thuật toán tiến dần đưa giá trị độ thích nghi về gần 1. Vòng lặp dừng khi fitness tốt nhất vượt ngưỡng mục tiêu (mặc định 0,999), khi hết số thế hệ tối đa hoặc khi fitness không cải thiện trong `maxStagnation` thế hệ liên tiếp.
 
 # Lai ghép (Crossover)
 
-Một phép lai ghép kết hợp dữ liệu trong các bản đồ băm (hash map) của hai nhiễm sắc thể cha mẹ, rồi tạo ra một vectơ các ô thời gian - không gian dựa trên nội dung của bản đồ băm mới. Phép lai ghép "chia" bản đồ băm của cả hai cha mẹ thành các phần có kích thước ngẫu nhiên. Số phần được xác định bởi số điểm lai ghép (cộng thêm một) trong các tham số của nhiễm sắc thể. Sau đó, nó lần lượt chép các phần từ cha mẹ sang nhiễm sắc thể mới một cách xen kẽ, và hình thành một danh sách các ô thời gian - không gian mới.
+Một phép lai ghép kết hợp dữ liệu trong các bản đồ băm (hash map) của hai nhiễm sắc thể cha mẹ, rồi tạo ra một vectơ các ô thời gian - không gian dựa trên nội dung của bản đồ băm mới. Phép lai ghép "chia" bản đồ băm của cả hai cha mẹ thành các phần có kích thước ngẫu nhiên. Số phần được xác định bởi số điểm lai ghép (cộng thêm một) trong các tham số của thuật toán. Sau đó, nó lần lượt chép các phần từ cha mẹ sang nhiễm sắc thể mới một cách xen kẽ, và hình thành một danh sách các ô thời gian - không gian mới. Mỗi gen được chép nguyên khối, gồm cả vị trí lẫn giảng viên được gán cho lớp.
 
 # Biến dị (Mutation)
 
-Một phép biến dị rất đơn giản. Nó chỉ đơn giản là chọn ngẫu nhiên một lớp học và chuyển nó sang một ô thời gian - không gian khác được chọn ngẫu nhiên. Vị trí mới luôn nằm trong các khung giờ dạy hợp lệ (buổi sáng 7h–12h hoặc buổi chiều 13h–18h), không bao giờ rơi vào khung nghỉ trưa 12h–13h. Số lớp học sẽ được chuyển trong một lần thao tác được quy định bởi kích thước biến dị (mutation size) trong các tham số của nhiễm sắc thể.
+Một phép biến dị rất đơn giản. Nó chỉ đơn giản là chọn ngẫu nhiên một lớp học và chuyển nó sang một ô thời gian - không gian khác được chọn ngẫu nhiên, đồng thời gán lại giảng viên cho lớp đó. Vị trí mới luôn nằm trong các khung giờ dạy hợp lệ (buổi sáng 7h–12h hoặc buổi chiều 13h–18h), không bao giờ rơi vào khung nghỉ trưa 12h–13h. Số lớp học sẽ được chuyển trong một lần thao tác được quy định bởi kích thước biến dị (mutation size) trong các tham số của thuật toán.
 
 # Thuật toán
 
 Thuật toán di truyền khá đơn giản. Với mỗi thế hệ, nó thực hiện hai thao tác cơ bản:
 
-1. Ngẫu nhiên chọn N cặp cha mẹ từ quần thể hiện tại và tạo ra N nhiễm sắc thể mới bằng cách thực hiện phép lai ghép trên mỗi cặp.
-2. Ngẫu nhiên chọn N nhiễm sắc thể từ quần thể hiện tại và thay thế chúng bằng những cái mới. Thuật toán không chọn những nhiễm sắc thể để thay thế nếu nó nằm trong nhóm những nhiễm sắc thể tốt nhất.
+1. Ngẫu nhiên chọn `replaceByGeneration` cặp cha mẹ (mặc định 8) từ quần thể hiện tại và tạo ra từng ấy nhiễm sắc thể mới bằng cách thực hiện phép lai ghép (theo xác suất) rồi đột biến (theo xác suất) trên mỗi cặp.
+2. Ngẫu nhiên chọn `replaceByGeneration` vị trí trong quần thể hiện tại và thay thế chúng bằng những cái mới. Thuật toán không chọn những nhiễm sắc thể để thay thế nếu nó nằm trong nhóm những nhiễm sắc thể tốt nhất.
 
-Hai thao tác này được lặp lại cho đến khi nhiễm sắc thể tốt nhất đạt giá trị độ thích nghi bằng 1 (nghĩa là tất cả các lớp trong lịch đều đáp ứng yêu cầu). Như đã đề cập trước đó, thuật toán di truyền theo dõi một nhóm cá thể tốt nhất trong quần thể, và bảo đảm chúng không bị thay thế khi nằm trong nhóm những cái tốt nhất.
+Hai thao tác này được lặp lại cho đến khi nhiễm sắc thể tốt nhất đạt giá trị độ thích nghi vượt ngưỡng mục tiêu (gần 1), hết số thế hệ tối đa hoặc fitness không còn cải thiện. Như đã đề cập trước đó, thuật toán di truyền theo dõi một nhóm cá thể tốt nhất trong quần thể, và bảo đảm chúng không bị thay thế khi nằm trong nhóm những cái tốt nhất.
 
 # Tệp cấu hình JSON
 
@@ -100,7 +101,7 @@ Các loại đối tượng:
 - `prof` - mô tả một giảng viên.
 - `course` - mô tả một môn học.
 - `room` - mô tả một phòng học.
-- `class` - mô tả một lớp học, ràng buộc giảng viên và môn học.
+- `class` - mô tả một lớp học, gắn với môn học và thời lượng (số tiết).
 
 Cấu trúc các khoá:
 
@@ -120,15 +121,15 @@ Cấu trúc các khoá:
 `name` (chuỗi, bắt buộc) - tên của phòng học.
 
 **class:**
-`professor` (số, bắt buộc) - mã của giảng viên; ràng buộc giảng viên vào một lớp học.
 `course` (số, bắt buộc) - mã của môn học; ràng buộc môn học vào một lớp học.
-`duration` (số, tuỳ chọn) - thời lượng lớp học (tính bằng giờ); nếu không khai báo thì mặc định là 1.
+`duration` (số, tuỳ chọn) - thời lượng lớp học (tính bằng số tiết liền nhau); nếu không khai báo thì mặc định là 3.
+Lớp học không khai báo giảng viên: giảng viên do nhiễm sắc thể gán trong quá trình tiến hoá, chỉ ràng buộc qua `subjects` của giảng viên.
 
 > **Lưu ý:** tiêu chí máy tính (`M`) và khóa `lab` đã được bỏ hoàn toàn khỏi bài toán.
 > Tệp cấu hình không cần khai báo `lab` cho phòng hay lớp học; nếu tệp cũ còn khóa này,
 > chương trình sẽ bỏ qua. Xem mục "Trọng số tiêu chí" bên dưới.
 
-Lưu ý: các đối tượng giảng viên và môn học phải được định nghĩa trước khi được ràng buộc vào một đối tượng lớp học.
+Lưu ý: các đối tượng môn học phải được định nghĩa trước khi được ràng buộc vào một đối tượng lớp học.
 
 ## Ví dụ dữ liệu mẫu
 
@@ -138,10 +139,10 @@ Tệp `GaSchedule.json` đi kèm chứa: 5 giảng viên, 10 môn học, 4 phòn
 [
     { "prof":   { "id": 1, "name": "Nguyễn Văn An",
                   "subjects": [1, 2],
-                  "busy": [{ "day": 0, "start": 0, "end": 1 }] } },
+                  "busy": [] } },
     { "course": { "id": 1, "name": "Lập trình hướng đối tượng" } },
     { "room":   { "name": "Phòng 201" } },
-    { "class":  { "professor": 1, "course": 1, "duration": 2 } }
+    { "class":  { "course": 1, "duration": 3 } }
 ]
 ```
 
@@ -165,9 +166,33 @@ một vi phạm cứng**, để thuật toán bao giờ cũng ưu tiên sửa P/
 | Mã | Tiêu chí (mềm) | Cách tính | Trọng số phạt |
 |---|---|---|---|
 | `B` | Không xếp lớp vào khung giờ giảng viên bận | theo từng lớp dính bận | 0.2 |
+| `C` | Cân bằng số tiết dạy giữa các giảng viên | theo mức lệch tải, chuẩn hoá | tối đa 0.5 |
 
 Fitness = `(điểm cứng − tổng phạt mềm) / (số lớp × 3)`. Vì mỗi phạt mềm đều dưới 1.0,
 một vi phạm mềm không bao giờ đắt bằng một vi phạm cứng.
+
+### Ràng buộc mềm cân bằng tải `C`
+
+Gọi `tải_i` là tổng `Duration` của các lớp được gán cho giảng viên `i`, `target` là trung
+bình cộng trên các giảng viên **có thể nhận ít nhất một lớp** của bài toán (giảng viên
+không dạy được môn nào đang có lớp không bị tính vào trung bình). Với mỗi giảng viên:
+
+```text
+lệch_i    = max(0, |tải_i − target| − balanceTolerance)   # dung sai mặc định 1 tiết
+imbalance = Σ lệch_i / (2 × Σ tải_i)                       # ∈ [0, 1]
+phạt C    = balancePenalty × imbalance                     # tối đa 0.5 điểm
+```
+
+- `imbalance = 0` khi mọi giảng viên đủ điều kiện có tải lệch không quá dung sai; càng lớn khi tải càng dồn về một vài giảng viên (bị chặn trên bởi 1).
+- `balancePenalty = 0.5`, `balanceTolerance = 1.0` nằm trong `model/Criteria.py`.
+- Phạt `C` được chuẩn hoá để **tổng** phạt không vượt `0.5` điểm, luôn nhỏ hơn `hardPenalty
+  = 1.0`: thuật toán vẫn ưu tiên sửa `P/G/N` trước khi cân bằng tải.
+- Trên báo cáo HTML, chú thích liệt kê `C` kèm trung bình, độ lệch tối đa và mức phạt hiện
+  tại; mỗi bảng giảng viên có badge `lệch ±x tiết · TB ...` (tô cam khi lệch quá dung sai).
+- Trong `_verify.py`, mục `MỀM - cân bằng số tiết dạy` in trung bình, độ lệch tối đa, phạt
+  và số tiết của từng giảng viên để đối chiếu.
+
+### Ràng buộc mềm khung giờ bận `B`
 
 Trên báo cáo HTML, ô lớp bị xếp vào khung giảng viên bận tô **cam** kèm nhãn
 `GV bận · tiết 3` (ràng buộc mềm); rê chuột vào nhãn để thấy khung giờ tương ứng
@@ -288,10 +313,10 @@ Kết quả là một tệp HTML hoàn chỉnh (đã nhúng sẵn CSS và JavaSc
 
 - Phần tiêu đề và thống kê độ phù hợp.
 - **Thông số thuật toán**: khối nằm trên phần chú thích và dữ liệu đầu vào, mở sẵn để chỉnh kích thước quần thể, lai ghép, đột biến, điều kiện dừng và fitness mục tiêu; nút **↻ Chạy lại** nằm ở phần đầu khối.
-- **Chú thích ràng buộc** với ba ký hiệu cứng `P/G/N` và ký hiệu mềm `B` (kèm trọng số phạt của từng loại), được giữ cố định khi cuộn trang.
+- **Chú thích ràng buộc** với ba ký hiệu cứng `P/G/N` và hai ký hiệu mềm `B/C` (kèm trọng số phạt của từng loại), được giữ cố định khi cuộn trang.
 - **Thời khóa biểu cuối cùng**: một bảng cho mỗi phòng học, 13 hàng tương ứng 13 khung giờ (12 tiết dạy, sáng 6 tiết từ 7h–12h và chiều 6 tiết từ 13h–18h, xen giữa là hàng nền kẻ chéo "Nghỉ trưa" 12h–13h) và 5 cột tương ứng từ thứ hai đến thứ sáu.
-- **Lịch giảng dạy theo giảng viên**: nằm ngay dưới thời khóa biểu cuối cùng; mỗi giảng viên một bảng 13 khung giờ × 5 ngày (giống bảng phòng, gồm hàng nghỉ trưa), kèm badge số tiết/tuần và số môn trong tuần; mỗi ô ghi môn học cùng tên phòng (nhãn tím). Bấm vào tên giảng viên để thu gọn hoặc mở rộng bảng; nếu vi phạm tiêu chí `G`, ô bị trùng được xếp chồng kèm nhãn `Trùng lịch giảng viên`.
-- **Dữ liệu đầu vào**: nằm phía trên kết quả cuối cùng và có thể thu gọn/mở rộng; gồm các bảng giảng viên, môn học và phòng học, kèm số giờ và sức chứa để đối chiếu với kết quả xếp lịch. Bảng giảng viên không hiển thị số lớp học phần mà giảng viên đảm nhận.
+- **Lịch giảng dạy theo giảng viên**: nằm ngay dưới thời khóa biểu cuối cùng; mỗi giảng viên một bảng 13 khung giờ × 5 ngày (giống bảng phòng, gồm hàng nghỉ trưa), kèm badge số tiết/tuần, số môn trong tuần, độ lệch so với trung bình (ràng buộc mềm `C`, tô cam nếu lệch quá dung sai) và số lớp dính bận (ràng buộc mềm `B`); mỗi ô ghi môn học cùng tên phòng (nhãn tím). Bấm vào tên giảng viên để thu gọn hoặc mở rộng bảng; nếu vi phạm tiêu chí `G`, ô bị trùng được xếp chồng kèm nhãn `Trùng lịch giảng viên`.
+- **Dữ liệu đầu vào**: nằm phía trên kết quả cuối cùng và có thể thu gọn/mở rộng; gồm các bảng giảng viên, môn học, phòng học và lớp học phần, kèm số giờ/tổng tiết để đối chiếu với kết quả xếp lịch. Bảng giảng viên không hiển thị số lớp học phần mà giảng viên đảm nhận.
 - **Fitness qua các thế hệ**: biểu đồ đường ghi lại fitness của thế hệ tốt nhất sau mỗi bước, giúp thấy rõ mức tăng/giảm; trục dọc được thu gọn quanh dải fitness thực tế để biến động dễ nhìn hơn; phía dưới có các chỉ số bắt đầu, cao nhất và cuối cùng.
 - **Thời khóa biểu qua các bước**: lưới 10 cột, mỗi ô là một thế hệ với fitness (phần trăm), tổng số vi phạm và số vi phạm từng tiêu chí `P/G/N`; ô nền xanh là thế hệ không có vi phạm, ô có viền vàng là thế hệ fitness cao nhất. Bấm vào một ô (hoặc di chuyển bằng phím mũi tên) thì thời khóa biểu của thế hệ đó hiện ra ở khung ngay dưới lưới, gồm cả phần đầu ghi fitness, số vi phạm, thời gian và quy mô quần thể. Khung lưới giới hạn chiều cao (mặc định 430px, chỉnh bằng biến CSS `--step-grid-height`) và cuộn ngay trong khung nên trang không bị dài khi số thế hệ lớn.
 
@@ -308,6 +333,7 @@ Giao diện dùng thẻ (card) cho từng phòng và từng nhóm dữ liệu đ
 | `G` | Giảng viên không bị trùng lịch dạy |
 | `N` | Lớp không bị xếp vào khung nghỉ trưa 12h–13h |
 | `B` | (cam, tuỳ chọn) lớp không rơi vào khung giờ giảng viên bận — ràng buộc mềm |
+| `C` | (cam, tuỳ chọn) badge lệch tiết trên bảng giảng viên khi lệch quá dung sai `C` |
 
 # Theo dõi từng bước khi chạy
 
@@ -351,14 +377,15 @@ Phần thống kê cuối giúp kiểm tra nhanh quy mô dữ liệu và sức c
 thuật toán.
 
 **1. Dòng tóm tắt cho mỗi thế hệ**, kèm hai bảng nhỏ: ràng buộc cứng `P/G/N` (đạt trên tổng
-số lớp) và ràng buộc mềm `B` (số lớp dính bận cùng trọng số phạt).
+số lớp) và ràng buộc mềm `B`, `C` (số lớp dính bận, mức lệch tải cùng trọng số phạt).
 
 ```text
   THẾ HỆ 10     │ Độ phù hợp: 0.637500 │ Cá thể: 60   │ Không cải thiện: 4    │   0.17s
     │ P  │ Phòng học không bị trùng       │ 21/48      │ ✗       │
     │ G  │ Giảng viên không trùng lịch    │ 25/48      │ ✗       │
     │ N  │ Không xếp vào khung nghỉ trưa… │ 48/48      │ ✓       │
-    │ B  │ Tránh khung giờ bận của GV │ 11 lớp dính bận │ ×0.2 │
+    │ B  │ Tránh khung giờ bận của GV │ 0 lớp dính bận              │ ×0.2 │
+    │ C  │ Cân bằng số tiết dạy của GV │ TB 32.0 tiết · lệch tối đa 4.0 │ ×0.5 │
 ```
 
 **2. Bảng thời khóa biểu đầy đủ** của cá thể tốt nhất, in lặp lại mỗi 10 thế hệ, một bảng

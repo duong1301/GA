@@ -39,11 +39,11 @@ xếp thời khoá biểu trong dự án, kèm **một ví dụ số thật ở 
 | Bước | Việc thực hiện | Mã nguồn | Ví dụ trong báo cáo |
 |---|---|---|---|
 | 1 | Mã hoá một phương án xếp lịch thành nhiễm sắc thể | `model/Schedule.py` | §2.3 — 10 gen đầu |
-| 2 | Chấm điểm (fitness) theo ràng buộc cứng P, G, N và ràng buộc mềm B | `Schedule.calculateFitness` | §3.3 — 0,504167 |
+| 2 | Chấm điểm (fitness) theo ràng buộc cứng P, G, N và ràng buộc mềm B, C | `Schedule.calculateFitness` | §3.2 — 0,513118 |
 | 3 | Sinh quần thể 100 cá thể ngẫu nhiên | `Schedule.makeNewFromPrototype` | §4.2 — phân phối fitness |
 | 4 | Chọn ngẫu nhiên đều 2 cá thể làm cha mẹ | `GeneticAlgorithm.selection` | §5 |
-| 5 | Lai ghép nhiều điểm theo thứ tự lớp → 1 con | `Schedule.crossover` | §6.2 — con 0,611111 vượt cả bố lẫn mẹ |
-| 6 | Đột biến: dời tối đa `mutationSize` lớp + gán lại giảng viên | `Schedule.mutation` | §7.2 — 0,643056 → 0,656944 |
+| 5 | Lai ghép nhiều điểm theo thứ tự lớp → 1 con | `Schedule.crossover` | §6.2 — con 0,617871 vượt cả bố lẫn mẹ |
+| 6 | Đột biến: dời `mutationSize` lớp (có thể trùng) + gán lại giảng viên | `Schedule.mutation` | §7.2 — 0,652289 → 0,666113 |
 | 7 | Cài con lai vào chỗ **không phải elit** | `GeneticAlgorithm.replacement` | §8 |
 | 8 | Kiểm tra 3 điều kiện dừng (đích / hết thế hệ / đứng yên) | `GeneticAlgorithm.run` | §9.2 — hai lần chạy thật |
 | 9 | Lưu ảnh chụp từng thế hệ, in bảng và xuất HTML | `Trace.py`, `HtmlOutput.py` | §10 |
@@ -109,15 +109,21 @@ Toàn bộ mã của GA (`Reservation.Time`, `Professor.BusySlots`, trường `b
 | 2 | Phòng 303 |
 | 3 | Phòng 401 |
 
-**Giảng viên** — `Subjects` là môn dạy được (ID môn), `Busy` là tập ô `(ngày, offset)` đã bận:
+**Giảng viên** — `Subjects` là môn dạy được (ID môn), `Busy` là tập ô `(ngày, offset)` đã bận.
+Trong tệp `GaSchedule.json` hiện tại **mọi giảng viên đều có `busy: []`** (0 ô bận), nên ràng buộc
+mềm B không bị kích hoạt trên dữ liệu mẫu; người dùng vẫn có thể thêm khối bận trong JSON hoặc
+tô lưới giờ bận trên báo cáo HTML để B hoạt động.
 
 | ID | Họ tên | Môn dạy được | Số ô bận | Khung bận `(ngày, offset)` |
 |---:|---|---|---:|---|
-| 1 | Nguyễn Văn An | 1, 2, 4, 6, 9 | 10 | cả 5 ngày, offset 0–1 (2 tiết đầu mỗi sáng) |
-| 2 | Trần Thị Bình | 1, 2, 3, 5, 10 | 4 | (0,1) (0,2) (0,7) (0,8) |
-| 3 | Lê Quốc Cường | 1, 2, 3, 4, 8 | 6 | (0,1) (0,2) (0,7) (0,8) (0,9) (0,10) |
-| 4 | Phạm Thị Dung | 1, 3, 6, 7, 9 | 2 | (0,9) (0,10) |
-| 5 | Vũ Anh Đức | 1, 2, 4, 5, 7 | 4 | (0,1) (0,2) (0,7) (0,8) |
+| 1 | Nguyễn Văn An | 1, 2, 4, 6, 9 | 0 | — |
+| 2 | Trần Thị Bình | 1, 2, 3, 5, 10 | 0 | — |
+| 3 | Lê Quốc Cường | 1, 2, 3, 4, 8 | 0 | — |
+| 4 | Phạm Thị Dung | 1, 3, 6, 7, 9 | 0 | — |
+| 5 | Vũ Anh Đức | 1, 2, 4, 5, 7 | 0 | — |
+
+Cả 5 giảng viên đều **đủ điều kiện** nhận ít nhất một lớp (`Configuration.eligibleProfessorIds()`),
+nên ràng buộc mềm C lấy trung bình trên 5 người: `target = 160 / 5 = 32,0` tiết/giảng viên.
 
 **Lớp học phần** — ID lớp chính là thứ tự trong tệp, và cũng là **thứ tự gen** của nhiễm sắc thể:
 
@@ -137,12 +143,17 @@ Phân bố số tiết của 48 lớp: **6 lớp 2 tiết · 20 lớp 3 tiết �
 | **G** | cứng | Một giảng viên không dạy hai lớp cùng (ngày, offset) | `Criteria.isOverlappedProf` | `weights[1] = 1.0` |
 | **N** | cứng | Khối tiết của lớp không chồng offset nghỉ trưa (6) | `Criteria.isInLunchBreak` | `weights[2] = 1.0` |
 | **B** | **mềm** | Lớp không rơi vào khung đã bận của chính giảng viên được gán | `Professor.isBusyAt` | `busyPenalty = 0.2` / **lớp** |
+| **C** | **mềm** | Số tiết dạy các giảng viên cân bằng quanh trung bình | `Criteria.teachingBalance` | `balancePenalty = 0.5` × `imbalance` |
 
-Hai điểm cần nhớ:
+Ba điểm cần nhớ:
 
 * Phạt B tính **một lần cho mỗi lớp** dù lớp dài mấy tiết (`break` ngay sau ô bận đầu tiên).
-* Vì `weights = [1, 1, 1]` và `busyPenalty = 0.2`, **một vi phạm cứng luôn đắt hơn mọi vi phạm mềm** —
-  thiết kế này giữ cho GA không "đổi chỗ vi phạm cứng lấy vi phạm mềm".
+* Phạt C tính trên **các giảng viên đủ điều kiện** (`eligibleProfessorIds()`): với mỗi người,
+  `lệch = max(0, |tải − target| − balanceTolerance)`, `imbalance = min(1, Σ lệch / (2 × tổng tải))`,
+  rồi nhân `balancePenalty = 0.5`; dung sai mặc định `balanceTolerance = 1.0` tiết.
+* Vì `weights = [1, 1, 1]` (`hardPenalty = 1.0`), `busyPenalty = 0.2` và tổng phạt C ≤ 0.5,
+  **mọi vi phạm mềm đều rẻ hơn một vi phạm cứng** — thiết kế này giữ cho GA không "đổi chỗ vi
+  phạm cứng lấy vi phạm mềm".
 
 ### 1.5 Vì sao phải dùng GA
 
@@ -161,7 +172,7 @@ log10(không gian tìm kiếm) ≈ 122,4   →   ≈ 10^122 phương án
 ```
 
 Duyệt exhaustive là bất khả thi, và bài toán lại **có nhiều cực trị địa phương** (dời một lớp làm
-thay đổivi phạm của các lớp khác). Đó chính là lý do cần một phương pháp tiến hoá theo quần thể.
+thay đổi vi phạm của các lớp khác). Đó chính là lý do cần một phương pháp tiến hoá theo quần thể.
 
 ---
 
@@ -221,8 +232,8 @@ Cá thể đầu tiên của quần thể sinh với `numpy.random.seed(7)` (xem
 index = (4 × 4 + 1) × 13 + 9 = 17 × 13 + 9 = 221 + 9 = 230  ✔
 ```
 
-và giải mã ngược: `230 // 52 = 4` (ngày), `(230 % 52) // 13 = 42 // 13 = 3`… —  *để ý*: `230 % 52 = 22`,
-`22 // 13 = 1` (phòng 1), `230 % 13 = 9` (offset) ✔.
+và giải mã ngược: `230 // 52 = 4` (ngày); `230 % 52 = 22` → `22 // 13 = 1` (phòng 1),
+`22 % 13 = 9` (offset) ✔.
 
 Hai điểm dễ thấy ngay trong bảng, và sẽ được §3 chấm thành điểm:
 
@@ -242,29 +253,43 @@ phép `index + i` không bao giờ tràn sang phòng/ngày kế tiếp — đây
 
 ### 3.1 Công thức
 
-`Schedule.calculateFitness()` duyệt 48 lớp, với mỗi lớp tính 3 cờ và cộng điểm:
+`Schedule.calculateFitness()` duyệt 48 lớp, với mỗi lớp tính 3 cờ và cộng điểm, rồi trừ hai
+khoản phạt mềm (B và C):
 
 ```
-điểm = Σ_{lớp k} Σ_{i ∈ {P,G,N}} ( 1                 nếu cờ i của lớp k ĐẠT
-                                 | 1 - weights[i]      nếu cờ i VI PHẠM )
-         − ( số lớp dính khung bận của GV được gán ) × busyPenalty
+điểm_cứng = Σ_{lớp k} Σ_{i ∈ {P,G,N}} ( 1              nếu cờ i của lớp k ĐẠT
+                                         | 1 - weights[i] nếu cờ i VI PHẠM )
 
+imbalance = min(1, Σ_{i ∈ eligible} max(0, |tải_i − target| − balanceTolerance)
+                    / (2 × Σ_{i ∈ eligible} tải_i))
+
+phạt_B   = (số lớp dính khung bận của GV được gán) × busyPenalty
+phạt_C   = balancePenalty × imbalance
+
+điểm  = điểm_cứng − phạt_B − phạt_C
 fitness = điểm / len(_criteria) = điểm / (3 × số lớp) = điểm / 144
 ```
 
-Với `weights = [1.0, 1.0, 1.0]` và `busyPenalty = 0.2`, công thức gọn lại thành:
+Với `weights = [1.0, 1.0, 1.0]`, `busyPenalty = 0.2`, `balancePenalty = 0.5`,
+`balanceTolerance = 1.0` và `eligibleProfessorIds()` gồm 5 giảng viên của bộ dữ liệu mẫu:
 
 ```
-điểm = (số cờ ĐẠT trong 144 cờ) − 0.2 × (số lớp bị phạt B)
-fitness = điểm / 144                    ∈ [0, 1]
+điểm   = (số cờ ĐẠT trong 144 cờ) − 0.2 × (số lớp bị phạt B) − 0.5 × imbalance
+fitness = điểm / 144
 ```
 
 | Đại lượng | Giá trị | Ý nghĩa |
 |---|---:|---|
-| Tổng số cờ | 144 | điểm tối đa |
+| Tổng số cờ | 144 | điểm cứng tối đa |
 | Một vi phạm cứng | −1 điểm ≈ −0,00694 fitness | mất trọn 1/144 |
 | Một lớp bị phạt B | −0,2 điểm ≈ −0,00139 fitness | rẻ hơn 5 lần so với vi phạm cứng |
-| fitness = 1.0 | 144/144 | lịch hoàn hảo: **0** vi phạm cứng **và** 0 lớp dính bận |
+| Phạt C tối đa | −0,5 điểm ≈ −0,00347 fitness | `imbalance = 1`; luôn rẻ hơn 1 vi phạm cứng |
+| fitness = 1.0 | 144/144 | lịch hoàn hảo: **0** vi phạm cứng, 0 lớp dính bận, `imbalance = 0` (mọi tải lệch ≤ 1 tiết so với trung bình) |
+
+Vì các khoản phạt mềm có thể trừ thêm ngay cả khi có nhiều vi phạm cứng, `fitness` **không bị
+chặn dưới bởi 0** trên mọi cá thể: điều kiện `fitness ∈ [0, 1]` chỉ chắc chắn đúng khi không
+vi phạm cứng. Trong thực tế quần thể khởi tạo và các thế hệ tiến hoá đều có fitness dương trên
+bộ dữ liệu mẫu.
 
 ### 3.2 Ví dụ tính tay — chính cá thể ở §2.3
 
@@ -279,14 +304,18 @@ Chấm cá thể `seed 7` bằng ba hàm kiểm tra độc lập rồi đối ch
 | **Tổng cờ ĐẠT** | 144 − 70 = **74** |
 | Số ô phòng bị trùng | 33 ô |
 | Số cặp giảng viên trùng lịch | 35 cặp |
-| Số lớp bị phạt **B** | **7** → 7 × 0,2 = **1,4** điểm |
+| Số lớp bị phạt **B** | **0** (mọi `busy` trong tệp hiện tại đều rỗng) |
+| Tải từng giảng viên | An 29 · Bình 13 · Cường 63 · Dung 16 · Đức 39 (tổng 160, `target = 32`) |
+| Lệch vượt dung sai 1 tiết | An 2 · Bình 18 · Cường 30 · Dung 15 · Đức 6 → tổng **71** |
+| `imbalance` của **C** | 71 / (2 × 160) = 71 / 320 = **0,221875** |
+| Phạt **C** | 0,5 × 0,221875 = **0,1109375** điểm |
 
 ```
-điểm    = 74 − 1,4 = 72,6
-fitness = 72,6 / 144 = 0,504166666…
+điểm    = 74 − 0 − 0,1109375 = 73,8890625
+fitness = 73,8890625 / 144   = 0,513118489…
 ```
 
-`Schedule.fitness` của cá thể này: **0.50416667** — khớp tuyệt đối ✔.
+`Schedule.fitness` của cá thể này: **0.51311849** — khớp tuyệt đối ✔.
 
 ### 3.3 Ví dụ từng loại vi phạm, đọc từ chính cá thể trên
 
@@ -312,21 +341,20 @@ lặp NR lần                                 → phủ hết mọi phòng
 chính hàm đó. Cờ N vì thế hoạt động như một **lưới an toàn** hơn là một tiêu chí thật sự cạnh tranh
 (ghi chú này được nhắc lại ở §11.2).
 
-**B — khung bận của giảng viên.** Lớp 12 được gán Lê Quốc Cường và mang gen
-`(ngày 0, phòng 3 → Phòng 401, offset 0)` với `dur = 3`, tức chiếm các offset `0, 1, 2`.
-GV Cường bận `(0,1)` và `(0,2)` ⇒ khối này chạm **hai** ô bận, nhưng vòng phạt có `break` ngay sau ô
-bận đầu tiên nên lớp chỉ mất **một lần** `0,2` điểm — phạt tính **theo lớp**, không theo ô. Đó là lý do
-mức phạt mềm của cả cá thể này là `7 × 0,2 = 1,4` chứ không lớn hơn. Danh sách 7 lớp bị phạt:
+**B — khung bận của giảng viên.** Trong `GaSchedule.json` hiện tại mọi giảng viên đều có `busy: []`,
+nên **không lớp nào bị phạt B** (cá thể ở §3.2 có 0 lớp dính bận). Cơ chế B vẫn hoạt động khi có
+khối `busy` (thêm trong JSON hoặc tô trên lưới giờ bận của báo cáo HTML). Ví dụ minh hoạ với một
+giảng viên bận `(0,1)` và `(0,2)`: lớp dài 3 tiết bắt đầu tại ngày 0, offset 0 chiếm các offset
+`0, 1, 2`, chạm **hai** ô bận nhưng vòng phạt có `break` ngay sau ô bận đầu tiên nên lớp chỉ mất
+**một lần** `0,2` điểm — phạt tính **theo lớp**, không theo ô. Một lớp khác cũng 3 tiết bắt đầu
+tại offset 3 (chiếm `3,4,5`) không chạm ô bận nào nên không bị phạt.
 
-| Lớp | GV | Gen (ngày, phòng, offset) | Ô bận bị chạm | Vị trí trong khối |
-|---:|---|---|---|---:|
-| 6 | Lê Quốc Cường | (0, 3, 2) | (0, 2) | tiết đầu |
-| 10 | Lê Quốc Cường | (0, 1, 8) | (0, 8) | tiết đầu |
-| 12 | Lê Quốc Cường | (0, 3, 0) | (0, 1) | tiết thứ 2 |
-| 13 | Lê Quốc Cường | (0, 0, 9) | (0, 9) | tiết đầu |
-| 23 | Vũ Anh Đức | (0, 0, 8) | (0, 8) | tiết đầu |
-| 26 | Nguyễn Văn An | (3, 3, 0) | (3, 0) | tiết đầu |
-| 34 | Nguyễn Văn An | (1, 1, 0) | (1, 0) | tiết đầu |
+**C — cân bằng số tiết dạy.** Cá thể ở §3.1–3.2 giao tổng cộng 160 tiết cho 5 giảng viên đủ điều
+kiện, nên `target = 160 / 5 = 32` tiết/người. Với dung sai `balanceTolerance = 1.0`:
+An 29 (`|29−32|−1 = 2`), Bình 13 (`18`), Cường 63 (`30`), Dung 16 (`15`), Đức 39 (`6`); tổng
+phần vượt dung sai là `71`. Do đó `imbalance = 71 / (2 × 160) = 0,221875` và phạt
+`C = 0,5 × 0,221875 = 0,1109375` điểm. Đây là khoản trừ duy nhất ngoài điểm cứng của cá thể này
+(và nó cũng cho thấy `C` tạo tín hiệu dẫn đường ngay cả khi B bằng 0).
 
 ---
 
@@ -355,8 +383,8 @@ Ví dụ với `dur = 3`: `range(11)` cho `0..10`, loại `t ∈ {4,5,6}` (vì `
 
 **Không gen nào được đảm nhận từ dữ liệu đầu vào**: giảng viên do GA tự gán (mô hình cũ cài sẵn GV
 cho lớp đã được bỏ), nên `_randomProfessorFor` rút đều trong `Configuration._professorsByCourse[môn]`.
-Nếu một môn không có GV nào dạy được, lớp đó nhận `None` — và khi đó **không phát sinh vi phạm G
-cũng không phát sinh phạt B** (cả hai hàm đều `continue`/bỏ qua khi `prof is None`).
+Nếu một môn không có GV nào dạy được, lớp đó nhận `None` — và khi đó **không phát sinh vi phạm G,
+không phát sinh phạt B và không được cộng tải cho C** (các hàm đều bỏ qua khi `prof is None`).
 
 ### 4.2 Ví dụ — phân phối fitness của quần thể khởi tạo
 
@@ -364,16 +392,18 @@ Quần thể 100 cá thể, `numpy.random.seed(7)` (cá thể số 0 chính là 
 
 | Thống kê | Fitness |
 |---|---:|
-| Thấp nhất | 0,504167 |
-| Tứ phân vị 25 % | 0,551389 |
-| Trung vị | 0,576389 |
-| Tứ phân vị 75 % | 0,601389 |
-| Cao nhất | 0,669444 |
-| Trung bình | 0,578736 |
+| Thấp nhất | 0,513118 |
+| Tứ phân vị 25 % | 0,562142 |
+| Trung vị | 0,589865 |
+| Tứ phân vị 75 % | 0,612600 |
+| Cao nhất | 0,680284 |
+| Trung bình | 0,590578 |
 
-Phân bố theo khoảng: **71 cá thể trong [0,50 – 0,60) · 29 cá thể trong [0,60 – 0,70) · 0 cá thể ≥ 0,70.**
+Phân bố theo khoảng: **61 cá thể trong [0,50 – 0,60) · 39 cá thể trong [0,60 – 0,70) · 0 cá thể ≥ 0,70.**
+Trên quần thể này B luôn bằng 0 (không có `busy`), còn phạt C dao động từ **0,0078** đến **0,1109**
+điểm; chính khoản phạt C tạo thêm khác biệt giữa các cá thể chưa hoàn hảo về P/G.
 
-Nhận xét quan trọng cho phần tinh chỉnh tham số: quần thể khởi tạo **đã tập trung hẹp** quanh 0,58.
+Nhận xét quan trọng cho phần tinh chỉnh tham số: quần thể khởi tạo **đã tập trung hẹp** quanh 0,59.
 Đó là hệ quả tổ hợp của hai việc — (a) không có ràng buộc nào bị vi phạm *nặng* ngay từ đầu vì mỗi
 phòng chỉ chứa trung bình 160/260 ≈ 0,6 lớp, và (b) N đã bị chặn bằng `randomTime`. GA không tiến hoá
 từ "con số 0" mà từ "đã khá tốt", nên tín hiệu chọn lọc (**chênh lệch fitness giữa các cá thể**) nhỏ.
@@ -442,11 +472,15 @@ Hai tính chất đáng chú ý:
 Hai cá thể khởi tạo (`numpy.random.seed(1)`), ép lai ghép bằng `crossoverProbability = 100`
 (⇒ cổng luôn cho qua), `k = 2`:
 
-| Cá thể | Fitness | Sai P | Sai G | Sai N | Lớp bị phạt B | Kiểm tra công thức |
+| Cá thể | Fitness | Sai P | Sai G | Sai N | Phạt C (điểm) | Kiểm tra công thức |
 |---|---:|---:|---:|---:|---:|---|
-| Cha (P₁) | 0,543056 | 35 | 29 | 0 | 9 | (144 − 64 − 1,8)/144 = **0,543056** ✔ |
-| Mẹ (P₂) | 0,583333 | 32 | 27 | 0 | 5 | (144 − 59 − 1,0)/144 = **0,583333** ✔ |
-| **Con** | **0,611111** | 27 | 28 | 0 | 5 | (144 − 55 − 1,0)/144 = **0,611111** ✔ |
+| Cha (P₁) | 0,555197 | 35 | 29 | 0 | 0,0516 | (144 − 35 − 29 − 0,0516)/144 = **0,555197** ✔ |
+| Mẹ (P₂) | 0,590072 | 32 | 27 | 0 | 0,0297 | (144 − 32 − 27 − 0,0297)/144 = **0,590072** ✔ |
+| **Con** | **0,617871** | 27 | 28 | 0 | 0,0266 | (144 − 27 − 28 − 0,0266)/144 = **0,617871** ✔ |
+
+Cả ba cá thể đều có 0 lớp dính bận (B = 0 vì `busy` rỗng), nên công thức kiểm tra chỉ còn trừ phạt C.
+Phạt C chính xác: cha `0,5 × 33/320 = 0,0515625`; mẹ `0,5 × 19/320 = 0,0296875`; con
+`0,5 × 17/320 = 0,0265625`.
 
 Hai điểm cắt rơi **sau lớp 13** và **sau lớp 36**, nguồn khởi đầu là **mẹ**, nên cấu trúc nhiễm sắc thể con:
 
@@ -471,10 +505,12 @@ Vài dòng cụ thể (cột *gen* là `[index, ngày, phòng, offset]`):
 | 44 | `[234,4,2,0]` | `[34,0,2,8]` | **`[34,0,2,8]`** | 4 | 1 | **1** | mẹ |
 | 47 | `[86,1,2,8]` | `[195,3,3,0]` | **`[195,3,3,0]`** | 4 | 5 | **5** | mẹ |
 
-**Vì sao con lại tốt hơn cả hai cha mẹ?** Số lớp vi phạm P giảm từ 32/35 xuống **27**: mỗi đoạn gen
-mang theo *cách xếp của cả một nhóm lớp*, nên khi ghép đoạn "mẹ 0–13" với đoạn "cha 14–36", hai nhóm
-lớp vốn không cạnh tranh nhau trong cha/mẹ giờ được đặt vào **các phòng khác nhau** và số ô trùng
-giảm. Đây đúng là cơ chế mà GA mong đợi: **tái tổ hợp** tạo ra cá thể nằm ngoài "hộp lồi" của cha mẹ.
+**Vì sao con lại tốt hơn cả hai cha mẹ?** Số lớp vi phạm P giảm từ 35 (cha) / 32 (mẹ) xuống **27**, và
+phạt C của con (0,0266) cũng thấp hơn cả cha (0,0516) lẫn mẹ (0,0297): mỗi đoạn gen mang theo *cách
+xếp của cả một nhóm lớp* lẫn giảng viên, nên khi ghép đoạn "mẹ 0–13" với đoạn "cha 14–36", hai nhóm
+lớp vốn không cạnh tranh nhau trong cha/mẹ giờ được đặt vào **các phòng khác nhau** và tải giảng
+viên cũng chia đều hơn. Đây đúng là cơ chế mà GA mong đợi: **tái tổ hợp** tạo ra cá thể nằm ngoài
+"hộp lồi" của cha mẹ.
 
 Lưu ý ngược lại: điểm G của con (28 sai) **xấu hơn mẹ** (27 sai) — tái tổ hợp cũng có thể phá vỡ một
 lịch đã tốt. Vì vậy fitness phải được **tính lại từ đầu** sau lai ghép (`n.calculateFitness()`), và con
@@ -499,7 +535,8 @@ calculateFitness()                             # chỉ chấm MỘT lần sau to
 ```
 
 * Đột biến đổi **cả hai khối gen** (vị trí *và* giảng viên) để thoát cực trị địa phương mà lai ghép
-  một mình không vượt được.
+  một mình không vượt được. Nó luôn chạy `mutationSize` lần dời, mỗi lần rút **có hoàn lại** nên một
+  lớp có thể bị dời nhiều lần trong cùng một lần đột biến.
 * `repair(..., reservation2=None)` tái dùng đúng phân phối của bước sinh khởi tạo (`randomTime`),
   nên **sau đột biến vẫn không bao giờ sinh vi phạm N**.
 * Với mặc định `mutationProbability = 3`, chỉ **4 %** số con lai bị đột biến — đây là toán tử *hiếm*,
@@ -510,10 +547,14 @@ calculateFitness()                             # chỉ chấm MỘT lần sau to
 Lấy một cá thể ngẫu nhiên (`numpy.random.seed(101)`), rồi gọi `mutation(2, 100)` (ép chắc chắn xảy ra,
 dời đúng 2 lớp). Kết quả đo:
 
-| | Fitness | Sai P | Sai G | Lớp bị phạt B | Kiểm tra |
-|---|---:|---:|---:|---:|---|
-| **Trước** | 0,643056 | 26 | 24 | 7 | (144 − 50 − 1,4)/144 = **0,643056** ✔ |
-| **Sau** | **0,656944** | 26 | 22 | 7 | (144 − 48 − 1,4)/144 = **0,656944** ✔ |
+| | Fitness | Sai P | Sai G | Sai N | Phạt C (điểm) | Kiểm tra |
+|---|---:|---:|---:|---:|---:|---|
+| **Trước** | 0,652289 | 26 | 24 | 0 | 0,0703 | (144 − 50 − 0,0703)/144 = **0,652289** ✔ |
+| **Sau** | **0,666113** | 26 | 22 | 0 | 0,0797 | (144 − 48 − 0,0797)/144 = **0,666113** ✔ |
+
+Cả hai trạng thái đều có B = 0 (không có `busy`). Phạt C chính xác tăng từ `0,5 × 45/320 = 0,0703125`
+lên `0,5 × 51/320 = 0,0796875`: lớp 14 (3 tiết) chuyển từ Cường sang Dung làm tải hai người này lệch
+khỏi trung bình thêm.
 
 Hai gen thay đổi:
 
@@ -532,8 +573,9 @@ Kiểm tra mã hoá của gen mới lớp 14: `(2 × 4 + 2) × 13 + 10 = 10 × 1
    tự động sạch. ⇒ **fitness là hàm toàn cục, không separable theo lớp**; một đột biến nhỏ đổi điểm của
    nhiều lớp.
 3. **Số vi phạm P không giảm** dù đã dời 2 lớp: danh sách lớp sai P **bớt lớp 12** nhưng **thêm lớp 40**
-   (một lớp khác giờ đè vào ô mới của lớp 14 hoặc 43). Net = 0, nên toàn bộ mức cải thiện
-   (0,643056 → 0,656944) đến từ ràng buộc G.
+   (một lớp khác giờ đè vào ô mới của lớp 14 hoặc 43). Net = 0; hai cờ G được sửa cộng `+2/144 ≈ +0,01389`
+   fitness, nhưng phạt C tăng thêm `0,009375` điểm (tương đương `−0,009375/144 ≈ −0,000065` fitness),
+   nên mức cải thiện ròng là `(2 − 0,009375)/144 ≈ +0,01382` (0,652289 → 0,666113).
 
 ---
 
@@ -615,125 +657,140 @@ phản ánh quần thể **mới**, còn phép so sánh `minFitness`/stagnation 
 
 ### 9.2 Ví dụ minh hoạ — cùng một dữ liệu, hai số phận
 
+Cả hai lần chạy đều đặt `numpy.random.seed(2026)` ngay trước `alg.run()` để có **cùng quần thể khởi
+tạo**; Python RNG vẫn được `run()` mồi theo đồng hồ nên đường tiến hoá khác nhau. Số liệu dưới đây
+trích từ một lần chạy thật với bộ mã hiện tại.
+
 **Chạy A — tham số mặc định** (`N = 100`, `maxIterations = 1000`, `maxStagnation = 100`,
-`replaceByGeneration = 8`, `crossover 80 %`, `mutation 3 %`), `numpy.random.seed(2026)`:
+`replaceByGeneration = 8`, `crossover 80 %`, `mutation 3 %`, `maxRepeat = 9999`):
 
 | Thế hệ | Fitness | P đạt | G đạt | N đạt | Thế hệ không cải thiện | elapsed |
 |---:|---:|---:|---:|---:|---:|---:|
-| 1 | 0,619444 | 19/48 | 24/48 | 48/48 | 0 | 0,10 s |
-| 2 | 0,625000 | 22/48 | 22/48 | 48/48 | 0 | 0,10 s |
-| 10 | 0,651389 | 27/48 | 20/48 | 48/48 | 2 | 0,13 s |
-| 25 | 0,679167 | 21/48 | 30/48 | 48/48 | 2 | 0,18 s |
-| 50 | 0,687500 | 19/48 | 33/48 | 48/48 | 3 | 0,27 s |
-| 75 | 0,705556 | 21/48 | 34/48 | 48/48 | 0 | 0,37 s |
-| 100 | 0,705556 | 21/48 | 34/48 | 48/48 | 25 | 0,47 s |
-| 125 | 0,705556 | 27/48 | 28/48 | 48/48 | 50 | 0,57 s |
-| 150 | 0,705556 | 21/48 | 34/48 | 48/48 | 75 | 0,67 s |
-| **174** | **0,705556** | 21/48 | 34/48 | 48/48 | **99** | **0,79 s** |
+| 1 | 0,617925 | 20/48 | 21/48 | 48/48 | 0 | 0,13 s |
+| 10 | 0,666547 | 21/48 | 27/48 | 48/48 | 6 | 0,16 s |
+| 25 | 0,701291 | 24/48 | 29/48 | 48/48 | 11 | 0,26 s |
+| 50 | 0,708084 | 21/48 | 33/48 | 48/48 | 15 | 0,36 s |
+| 100 | 0,708084 | 21/48 | 33/48 | 48/48 | 65 | 0,61 s |
+| 125 | 0,722016 | 24/48 | 32/48 | 48/48 | 4 | 0,76 s |
+| 200 | 0,722016 | 24/48 | 32/48 | 48/48 | 79 | 1,12 s |
+| 300 | 0,763748 | 30/48 | 32/48 | 48/48 | 5 | 1,63 s |
+| 400 | 0,770779 | 29/48 | 34/48 | 48/48 | 64 | 2,17 s |
+| 500 | 0,791547 | 30/48 | 36/48 | 48/48 | 1 | 2,74 s |
+| 750 | 0,819195 | 31/48 | 39/48 | 48/48 | 18 | 4,12 s |
+| **1000** | **0,833171** | 33/48 | 39/48 | 48/48 | 15 | **5,57 s** |
 
-Vòng lặp **dừng ở thế hệ 174** (điều kiện ②): `Trace` ghi `repeat = 99` ở thế hệ 174, và ở đầu vòng
-kế tiếp `repeat` thành 100 ⇒ `repeat >= maxStagnation` ⇒ `break`. **Chưa dùng hết 1000 thế hệ.**
+Chạy A dừng vì **hết `maxIterations = 1000`** (điều kiện ③): `repeat` đạt cực đại 96 (thế hệ 867) rồi
+có cải thiện, nên chưa chạm `maxStagnation = 100`; do đó nhánh thích ứng ở §9.3 cũng chưa bao giờ bật.
+Fitness cuối **0,833171** (còn 15 lớp sai P, 9 lớp sai G; phạt C `0,0234`).
 
-Dòng thế hệ 125 là một minh hoạ đắt giá: `P đạt 27, G đạt 28` **khác hoàn toàn** thế hệ 100
-(`21 + 34`) nhưng **tổng vẫn 55** ⇒ cùng fitness 0,705556. Hàm stagnation chỉ nhìn **tổng điểm**,
-nên quần thể vẫn đang tiến hoá mạnh về *chất* mà bộ đếm vẫn tính là "đứng yên".
-
-**Chạy B — ép chạy tiếp** (`maxIterations = 400`, `maxStagnation = 400`, mọi thứ còn lại giữ nguyên,
-cùng seed quần thể):
+**Chạy B — nới ngân sách** (`maxIterations = 1500`, `maxStagnation = 400`, các tham số còn lại giữ
+nguyên, cùng seed quần thể):
 
 | Thế hệ | Fitness | P đạt | G đạt | N đạt | Thế hệ không cải thiện | elapsed |
 |---:|---:|---:|---:|---:|---:|---:|
-| 1 | 0,629167 | 22/48 | 23/48 | 48/48 | 0 | 0,11 s |
-| 7 | 0,677778 | 21/48 | 30/48 | 48/48 | 0 | 0,14 s |
-| 21 | 0,706944 | 23/48 | 33/48 | 48/48 | 3 | 0,19 s |
-| 51 | 0,706944 | 23/48 | 33/48 | 48/48 | 33 | 0,30 s |
-| 101 | 0,706944 | 23/48 | 33/48 | 48/48 | 83 | 0,52 s |
-| **151** | **0,787500** | 29/48 | 38/48 | 48/48 | 0 | 1,87 s |
-| 201 | 0,852778 | 37/48 | 39/48 | 48/48 | 32 | 4,05 s |
-| 251 | 0,859722 | 36/48 | 41/48 | 48/48 | 43 | 6,19 s |
-| 301 | 0,881944 | 39/48 | 41/48 | 48/48 | 5 | 8,26 s |
-| 351 | 0,888889 | 40/48 | 41/48 | 48/48 | 13 | 10,38 s |
-| **400** | **0,904167** | 42/48 | 41/48 | 48/48 | 11 | **12,41 s** |
+| 1 | 0,652441 | 23/48 | 23/48 | 48/48 | 0 | 0,13 s |
+| 7 | 0,687381 | 24/48 | 27/48 | 48/48 | 3 | 0,19 s |
+| 25 | 0,693978 | 22/48 | 30/48 | 48/48 | 10 | 0,27 s |
+| 50 | 0,701183 | 23/48 | 30/48 | 48/48 | 12 | 0,38 s |
+| 100 | 0,701335 | 23/48 | 30/48 | 48/48 | 34 | 0,64 s |
+| 200 | 0,749837 | 27/48 | 33/48 | 48/48 | 4 | 1,19 s |
+| 300 | 0,756825 | 27/48 | 34/48 | 48/48 | 28 | 1,71 s |
+| 400 | 0,798448 | 30/48 | 37/48 | 48/48 | 72 | 2,27 s |
+| 500 | 0,867980 | 33/48 | 44/48 | 48/48 | 25 | 7,66 s |
+| 600 | 0,902745 | 36/48 | 46/48 | 48/48 | 24 | 15,36 s |
+| 750 | 0,916580 | 36/48 | 48/48 | 48/48 | 4 | 30,21 s |
+| 1000 | 0,937467 | 39/48 | 48/48 | 48/48 | 96 | 54,32 s |
+| 1250 | 0,951345 | 41/48 | 48/48 | 48/48 | 160 | 78,44 s |
+| **1500** | **0,951367** | 41/48 | 48/48 | 48/48 | 154 | **101,15 s** |
 
-Bài học thực nghiệm rõ ràng: chạy A **dừng ở 0,705556 sau 0,79 s**; chạy B **vượt bình nguyên**
-(quanh thế hệ ~130–150) rồi đạt **0,904167**. Nếu giữ nguyên `maxStagnation = 100`, dự án **mất luôn**
-cơ hội cải thiện này — bình nguyên 100 thế hệ là **rất bình thường** với bài toán 48 lớp.
+Khác biệt lớn nhất không chỉ ở ngân sách thế hệ: vì `maxStagnation = 400 > 100`, khi `repeat` chạm
+100 lần đầu (thế hệ 428) **nhánh thích ứng bật** — `replaceByGeneration` bị nhân 3 (8 → 24) và
+`crossoverProbability` tăng thêm 1. Nhánh này bật lại ở các thế hệ 705, 1004, 1190… nên số con lai
+mỗi thế hệ tăng dần lên 24, 72 rồi chạm trần `N − trackBest = 95`. Nhờ vậy chạy B sửa sạch G (48/48
+từ thế hệ 750), chỉ còn 7 lớp sai P và đạt **0,951367**, nhưng thời gian tăng từ 5,57 s lên
+**101,15 s** (≈ 18 lần). Cả hai lần chạy trong ví dụ này đều kết thúc bởi điều kiện ③; ở một lần
+chạy khác, điều kiện ② hoặc ① (với `minFitness = 0.999`) có thể dừng sớm hơn.
+
+Bài học thực nghiệm: với tham số mặc định, GA chỉ đạt ~0,83 sau 1000 thế hệ vì áp lực chọn lọc yếu;
+nới ngân sách kích hoạt được nhánh thích ứng giúp vượt bình nguyên và đạt ~0,95, nhưng cơ chế nhân 3
+không có giới hạn làm mỗi thế hệ ngày càng đắt. Cần cân nhắc ngân sách và sửa nhánh thích ứng thay vì
+chỉ tăng `maxStagnation` (§11.3).
 
 ### 9.3 Nhánh "mồi nổ" và tính tái lập
 
 * **Nhánh thích ứng** (`if repeat > maxRepeat / 100`) tăng gấp 3 số con lai mỗi thế hệ và +1 % xác suất
-  lai ghép. Với `maxRepeat = 9999` mặc định, điều kiện chỉ thành từ `repeat = 100` — **đúng lúc**
-  `repeat >= maxStagnation` (100) đã `break` ở ngay phía trên ⇒ **nhánh này không bao giờ chạy với
-  tham số mặc định**. Phải hạ `maxRepeat` xuống dưới `100 × maxStagnation` (ví dụ 5000 ⇒ bật từ
-  `repeat = 51`) nó mới có tác dụng.
+  lai ghép. Với `maxRepeat = 9999` mặc định, điều kiện chỉ thành từ `repeat = 100`. Khi dùng
+  `maxStagnation = 100` (mặc định), `break` ở trên xảy ra trước nên **nhánh không bao giờ chạy**;
+  nhưng khi nới `maxStagnation > 100` (như chạy B, `maxStagnation = 400`), nhánh **có chạy** — mỗi lần
+  điều kiện đúng lại nhân 3 `_replaceByGeneration` (bị chặn bởi `N − trackBest`), tăng
+  `_crossoverProbability` thêm 1, và không có cơ chế hạ lại sau khi thoát bình nguyên.
 * `run()` gọi `random.seed(round(time() * 1000))` ⇒ chỉ **Python RNG** (dùng ở `selection`/`replacement`)
-  được mồi theo đồng hồ; **Schedule dùng `numpy.random`** và không chịu ảnh hưởng. Hai lần chạy vì thế
-  cho hai kết quả khác nhau, kể cả khi mồi lại RNG — đây là lý do các bảng ở §9.2 là **một lần chạy thật**
-  và cần được đọc như "phân phối điển hình", không phải kết quả tái lập từng chữ số.
+  được mồi theo đồng hồ; `Schedule` dùng `numpy.random` nên không chịu ảnh hưởng của lệnh đó. Vì vậy
+  ngay cả khi đặt lại cùng `numpy.random.seed(...)` (cùng cá thể khởi tạo), hai lần chạy vẫn có thể
+  đi theo hai quỹ đạo khác nhau; các bảng ở §9.2–§10 là **một lần chạy thật**, cần đọc như kết quả
+  điển hình chứ không phải từng chữ số tái lập được.
 
 ---
 
 ## 10. Bước 9 — Đọc kết quả
 
-### 10.1 Cá thể tốt nhất của chạy B: `fitness = 0,904167`
+### 10.1 Cá thể tốt nhất của chạy B: `fitness = 0,951367`
 
 | Thành phần | Giá trị |
 |---|---:|
-| Cờ ĐẠT | 131 / 144 (sai: 6 P + 7 G + 0 N = 13) |
-| Lớp bị phạt B | 4 ⇒ 0,8 điểm |
-| `điểm = 131 − 0,8` | 130,2 |
-| **fitness** | 130,2 / 144 = **0,90416667** ✔ (khớp `Schedule.fitness`) |
-| Ô phòng còn trùng | 6 ô (3 cặp lớp) |
-| Cặp giảng viên còn trùng | 5 cặp |
-| Thời gian tiến hoá | 12,41 s / 400 thế hệ (≈ 31 ms/thế hệ, 3200 phép lai) |
+| Cờ ĐẠT | 137 / 144 (sai: 7 P + 0 G + 0 N = 7) |
+| Lớp bị phạt B | 0 ⇒ 0 điểm (mọi `busy` rỗng) |
+| Tải giảng viên (An / Bình / Cường / Dung / Đức) | 30 / 34 / 31 / 32 / 33 tiết (tổng 160, `target = 32`) |
+| Phạt **C** | lệch tối đa 2 tiết; phần vượt dung sai 1: 1 + 1 = 2 ⇒ `imbalance = 2/320 = 0,00625` ⇒ `0,5 × 0,00625 = 0,003125` |
+| `điểm = 137 − 0 − 0,003125` | 136,996875 |
+| **fitness** | 136,996875 / 144 = **0,95136719** ✔ (khớp `Schedule.fitness`) |
+| Ô phòng còn trùng | 3 nhóm ô (2 cặp + 1 bộ ba lớp), 7 lớp mất cờ P |
+| Cặp giảng viên còn trùng | 0 (G đạt 48/48) |
+| Thời gian tiến hoá | 101,15 s / 1500 thế hệ (trung bình ≈ 67 ms/thế hệ; nhánh thích ứng làm số con lai tăng 8 → 24 → 72 → 95) |
 
-**Ba cặp vi phạm P còn lại** — mỗi cặp nằm ở cùng phòng, cùng ngày, chồng nhau về offset:
+**Ba nhóm vi phạm P còn lại** — các lớp nằm cùng phòng, cùng ngày, chồng nhau về offset:
 
-| Cặp lớp | Ngày | Phòng | Offset chung |
-|---|---:|---|---|
-| 10 & 23 | 1 (T3) | Phòng 401 | 2 |
-| 18 & 30 | 2 (T4) | Phòng 201 | 7, 8, 9 |
-| 0 & 17 | 4 (T6) | Phòng 401 | 9, 10 |
+| Nhóm lớp | Ngày | Phòng | Offset chung |
+|---|---|---|---|
+| 8 & 15 | 2 (T4) | Phòng 201 | 9, 10 |
+| 3 & 19 | 4 (T6) | Phòng 201 | 7, 8, 9 |
+| 17 & 44 & 46 | 4 (T6) | Phòng 102 | 1, 2, 3 |
 
-**Các cặp vi phạm G còn lại** (cùng giảng viên, cùng ngày, trùng offset — phòng khác nhau):
+**Vi phạm G:** không còn lớp nào (48/48 cờ G đạt — mọi giảng viên đều rảnh trong khung của lớp mình).
+**Lớp dính phạt B:** không có (0 lớp). **Phạt C:** 5 giảng viên lệch không quá 2 tiết so với trung bình;
+chỉ An (30) và Bình (34) vượt dung sai 1 tiết, mỗi người 1 tiết, nên phạt C chỉ còn `0,003125` điểm.
 
-| Giảng viên | Cặp lớp | Ngày | Offset chung |
-|---|---|---:|---|
-| Lê Quốc Cường | 7 & 33 | 4 (T6) | 1, 2, 3 |
-| Lê Quốc Cường | 31 & 32 | 2 (T4) | 1, 2, 3, 4 |
-| Nguyễn Văn An | 8 & 17 | 4 (T6) | 7, 8, 9, 10 |
-| Nguyễn Văn An | 8 & 38 | 4 (T6) | 7, 8, 9, 10 |
+### 10.2 Đầu ra dạng bảng — ngày 0 (Thứ hai) của cá thể 0,951367
 
-**Bốn lớp còn dính phạt B**: lớp 13 (Cường, chạm `(0,2)`), lớp 19 (Cường, `(0,8)`),
-lớp 26 (Dung, `(0,9)`), lớp 35 (An, `(0,0)`).
-
-### 10.2 Đầu ra dạng bảng — ngày 0 (Thứ hai) của cá thể 0,904167
-
-9 lớp được xếp trong 4 phòng, **không lớp nào chồng nghỉ trưa**:
+9 lớp được xếp trong 4 phòng, **không lớp nào chồng nghỉ trưa**; ngày 0 sạch cả P, G, B:
 
 | Phòng | offset → | Tiết | Môn | Lớp | GV |
 |---|---|---|---|---:|---|
-| Phòng 201 | 0–1 | 1–2 | Kỹ thuật phần mềm | 35 | Nguyễn Văn An ⚠ |
-| Phòng 201 | 3–5 | 4–6 | Lập trình hướng đối tượng | 2 | Phạm Thị Dung |
-| Phòng 201 | 9–12 | 9–12 | Công nghệ Web | 26 | Phạm Thị Dung ⚠ |
-| Phòng 102 | 2–4 | 3–5 | Cơ sở dữ liệu | 13 | Lê Quốc Cường ⚠ |
-| Phòng 102 | 8–11 | 8–11 | Mạng máy tính | 19 | Lê Quốc Cường ⚠ |
-| Phòng 303 | 3–5 | 4–6 | Hệ điều hành | 46 | Vũ Anh Đức |
-| Phòng 303 | 10–12 | 10–12 | Hệ điều hành | 24 | Nguyễn Văn An |
-| Phòng 401 | 2–5 | 3–6 | Mạng máy tính | 20 | Lê Quốc Cường |
-| Phòng 401 | 7–10 | 7–10 | Cấu trúc dữ liệu và giải thuật | 9 | Nguyễn Văn An |
+| Phòng 201 | 1–4 | 2–5 | Mạng máy tính | 16 | Vũ Anh Đức |
+| Phòng 201 | 9–11 | 9–11 | Cơ sở dữ liệu | 40 | Phạm Thị Dung |
+| Phòng 102 | 1–3 | 2–4 | Trí tuệ nhân tạo | 30 | Phạm Thị Dung |
+| Phòng 102 | 8–10 | 8–10 | Hệ điều hành | 23 | Trần Thị Bình |
+| Phòng 303 | 0–3 | 1–4 | An toàn thông tin | 43 | Lê Quốc Cường |
+| Phòng 303 | 8–10 | 8–10 | Hệ điều hành | 22 | Vũ Anh Đức |
+| Phòng 401 | 1–3 | 2–4 | Hệ điều hành | 25 | Trần Thị Bình |
+| Phòng 401 | 4–5 | 5–6 | Đồ hoạ máy tính | 36 | Trần Thị Bình |
+| Phòng 401 | 9–12 | 9–12 | Cấu trúc dữ liệu và giải thuật | 42 | Nguyễn Văn An |
 
-⚠ = lớp đang bị phạt mềm B (xếp vào khung bận của chính giảng viên được gán).
+Không có nhãn ⚠ vì cá thể này có 0 lớp dính bận (B = 0) và ngày 0 không có vi phạm P/G nào; phạt C
+được tính trên toàn bộ tải tuần nên không gắn riêng vào một ô lịch.
 
 ### 10.3 Kết quả được trình bày ở đâu
 
 Mỗi thế hệ, `Trace.trace()` chụp một ảnh vào `Trace._history` (`generation`, `fitness`, `criteria`,
-`classes`, `professors`, `counts`, `elapsed`) rồi in ra console:
+`classes`, `professors`, `configuration`, `counts`, `total`, `populationSize`, `bestNotEnhance`, `elapsed`)
+rồi in ra console:
 
-* **Console**: một dòng tóm tắt thế hệ + bảng `Đạt / tổng` cho P, G, N và một bảng riêng cho B.
+* **Console**: một dòng tóm tắt thế hệ + bảng `Đạt / tổng` cho P, G, N và một bảng ràng buộc mềm
+  cho cả **B** (số lớp dính bận) lẫn **C** (trung bình tiết, độ lệch tối đa, hệ số phạt).
 * **HTML** (`HtmlOutput.py`): biểu đồ fitness theo thế hệ, lưới "qua các bước" (điều hướng bằng phím
-  mũi tên), bảng thời khoá biểu theo phòng với các ô liền nhau được gộp bằng `rowspan`, badge tiêu chí,
-  và ô bị phạt B được tô riêng.
+  mũi tên), bảng thời khoá biểu theo phòng với các ô liền nhau được gộp bằng `rowspan`, badge tiêu chí
+  P/G/N, ô bị phạt B được tô riêng, và badge lệch tải `C` trên bảng giảng viên (tô cam khi lệch quá
+  dung sai) cùng dòng chú thích/legend cho cả B và C.
 
 ---
 
@@ -747,29 +804,41 @@ Mỗi thế hệ, `Trace.trace()` chụp một ảnh vào `Trace._history` (`gen
    (chọn, thay, elit, dừng) nằm trong `GeneticAlgorithm`. Đổi thuật toán không đụng tới mã hoá.
 3. **`_slots` dạng mảng ô cho phép đếm trùng phòng trong O(1)** mỗi lớp; `Reservation.parse` dùng bảng nhớ
    tạm theo `numberOfRooms` để giải mã không phải chia lấy dư lặp lại.
-4. **Elitism + thay thế một phần** bảo đảm `result` **đơn điệu không giảm** theo thế hệ — tính chất mà
-   bảng §9.2 và §10 đều thấy rõ.
-5. **Ràng buộc mềm B rẻ hơn ràng buộc cứng** (0,2 < 1,0) ⇒ GA luôn "ưu tiên hết sạch trùng lịch rồi mới
-   tối ưu sự thoải mái của giảng viên", đúng thứ tự mong muốn về mặt nghiệp vụ.
+4. **Elitism + thay thế một phần** giữ lại các cá thể tốt nhất: sau khi nhóm elit đã đầy, fitness của
+   `result` không giảm theo thế hệ — xu hướng này thấy rõ ở bảng §9.2 và §10. Lưu ý `initialize()` không
+   nạp quần thể ban đầu vào nhóm tốt nên trước lần `addToBest` đầu tiên `result = population[0]`; nhóm
+   tốt chỉ gồm các con lai được nhận (xem thêm tài liệu giải thuật §9.2/§9.11).
+5. **Hai ràng buộc mềm B, C đều rẻ hơn ràng buộc cứng** (B = 0,2/lớp; C tối đa 0,5 điểm toàn lịch,
+   đều < `hardPenalty = 1.0`) ⇒ GA luôn "ưu tiên sửa xong trùng lịch/nghỉ trưa rồi mới tối ưu sự thoải
+   mái của giảng viên và cân bằng tải", đúng thứ tự mong muốn về mặt nghiệp vụ.
 
 ### 11.2 Hạn chế (đo được, không phải suy đoán)
 
 1. **Tiêu chí N hầu như không cạnh tranh.** `randomTime()` và `repair()` loại offset chồng nghỉ trưa
-   *ngay khi sinh gen*, và `crossover` chỉcopy nguyên khối từ cha mẹ (cũng đã hợp lệ), nên trong mọi
+   *ngay khi sinh gen*, và `crossover` chỉ copy nguyên khối từ cha mẹ (cũng đã hợp lệ), nên trong mọi
    quần thể được khảo sát, **N luôn 48/48**. 1/3 mẫu số fitness (48 cờ trên 144) do đó **luôn là hằng số**
    và chỉ có tác dụng kéo giá trị fitness về 1,0. §9.2/§10 đều hiển thị cột này bằng 48.
-2. **`maxStagnation = 100` cắt ngắn cuộc chạy một cách lãng phí.** Run A dừng ở 0,705556 sau 0,79 s
-   trong khi run B — cùng quần thể khởi tạo — đạt 0,904167. Bình nguyên 100 thế hệ là chuyện bình
-   thường với 48 lớp (xem các plateau 21→101 ở run B, dài 80 thế hệ mà chưa tới ngưỡng).
-3. **Nhánh thích ứng ở §9.3 là mã chết** với tham số mặc định: `maxRepeat = 9999` khiến điều kiện bật
-   *sau* `break` của stagnation.
-4. **Fitness chỉ nhìn tổng điểm.** Ví dụ thế hệ 100 vs 125 của run A (21+34 và 27+28 đều = 55 sai):
-   hai cá thể rất khác nhau về *bản chất* vi phạm nhưng không phân biệt được. Điều này làm nhiễu cả
-   elitelist lẫn bộ đếm stagnation.
-5. **Chọn cha mẹ hoàn toàn ngẫu nhiên** ⇒ tín hiệu chọn lọc yếu (chỉelit + cạnh tranh con-cha mới tạo
-   áp lực). Đây là nguyên nhân chính của các plateau dài ở §9.2.
-6. **Không có tiêu chí về tải giảng viên.** GA không penalise việc một người phải dạy quá nhiều tiết,
-   dù tổng 160 tiết chia cho 5 người; lịch "0 vi phạm" vẫn có thể không dùng được trên thực tế.
+2. **Nhánh thích ứng vừa là mã chết (ở mặc định) vừa có tác dụng phụ (khi nới ngưỡng).** Với
+   `maxStagnation = 100`, `break` chặn trước khi `repeat > 99,99` nên nhánh không bao giờ bật; nhưng khi
+   nới `maxStagnation` lớn hơn (chạy B, 400), mỗi lần `repeat` chạm 100 nhánh lại nhân 3
+   `_replaceByGeneration` (bị chặn trần ở `N − trackBest`) và tăng `_crossoverProbability` thêm 1, **không
+   có cơ chế phục hồi**. Trong chạy B, số con lai/thế hệ leo lên 24 → 72 → 95, fitness tăng tới 0,951367
+   nhưng thời gian từ 5,57 s vọt lên 101,15 s (≈ 18 lần). Cần sửa cơ chế này thay vì chỉ tăng
+   `maxStagnation`.
+3. **Fitness chỉ là một số vô hướng tổng hợp.** Cùng một fitness có thể ứng với nhiều cách phân bố
+   vi phạm P/G/C khác nhau; bộ đếm stagnation so sánh tuyệt đối `|Δ| ≤ 1e-7` nên không phân biệt được
+   quần thể đang tiến hoá về "chất" (ví dụ cơ cấu P/G thay đổi) nếu tổng điểm không đổi. Hệ quả là
+   elitelist có thể giữ lại cá thể chỉ tốt hơn ở mặt này nhưng kém hơn ở mặt khác so với vòng trước.
+4. **Chọn cha mẹ hoàn toàn ngẫu nhiên** ⇒ tín hiệu chọn lọc yếu (chỉ elit + cạnh tranh con–cha mới tạo
+   áp lực). Đây là nguyên nhân chính của các bình nguyên dài ở §9.2 (ví dụ chạy A giữ nguyên 0,708084
+   từ thế hệ 50 đến 100 trước khi nhích lên; kết thúc 1000 thế hệ vẫn chỉ ở 0,833171).
+5. **B chưa được kích hoạt trên dữ liệu mẫu.** Tệp `GaSchedule.json` hiện có `busy: []` cho cả 5 giảng
+   viên, nên mọi phạt B đều bằng 0 trong các thí nghiệm §9–§10; muốn kiểm chứng tác dụng của B cần thêm
+   khung bận thật (JSON hoặc lưới giờ bận trên HTML).
+6. **C chỉ là ràng buộc mềm, không phải trần cứng.** Phạt C tối đa chỉ 0,5 điểm và có dung sai 1 tiết,
+   nên khi phải đánh đổi với P/G, mức lệch tải vẫn có thể còn lớn: ví dụ chạy A kết thúc với tải
+   29/27/35/30/39 (lệch tối đa 7 tiết so với trung bình 32), còn chạy B tốt hơn nhiều (30/34/31/32/33,
+   lệch tối đa 2 tiết).
 7. **Lệch hệ quy chiếu khi đọc console.** Cột "Tiết" trong `Trace.detail`/`Trace.professors` in
    `res.Time + 1`, tức **số dòng bảng** (1–13, nghỉ trưa ở dòng 7), còn `PERIODS` và báo cáo HTML in
    **số tiết** (1–12, không đếm nghỉ trưa). Với một lớp chiều offset 7, console ghi "Tiết 8" trong khi
@@ -779,11 +848,11 @@ Mỗi thế hệ, `Trace.trace()` chụp một ảnh vào `Trace._history` (`gen
 
 | Ưu tiên | Việc | Kỳ vọng |
 |---|---|---|
-| Cao | Tăng `maxStagnation` (500–2000) hoặc đổi stagnation thành "không cải thiện **số vi phạm cứng**" | Tránh cắt ngang plateau như run A |
-| Cao | Đổi `selection` sang **tournament** (k = 3) hoặc roulette theo `fitness − min(fitness)` | Tăng áp lực chọn lọc, rút ngắn plateau |
+| Cao | Sửa nhánh thích ứng: chỉ nhân 3 `replaceByGeneration` tạm thời (hoặc giới hạn số lần bật), không cộng dồn `_crossoverProbability` vô hạn; cân nhắc restart khi stagnation | Tránh thời gian tăng phi mã và áp lực chọn lọc bị lệch |
+| Cao | Đổi `selection` sang **tournament** (k = 3) hoặc roulette theo `fitness − min(fitness)` | Tăng áp lực chọn lọc, rút ngắn bình nguyên như ở chạy A |
 | Trung bình | Bỏ cờ N khỏi `_criteria` **hoặc** cho `randomTime` sinh cả offset chồng trưa để N thực sự cạnh tranh | Mẫu số 96 thay vì 144, gradient "thật" hơn |
-| Trung bình | Kích hoạt nhánh thích ứng bằng `maxRepeat` hợp lý (ví dụ 5000) hoặc thay bằng **restart** khi stagnation | Thoát bình nguyên |
-| Trung bình | Thêm tiêu chí mềm: cân bằng số tiết giữa các giảng viên, phân tán lớp của một môn trong tuần | Lịch khả thi về nghiệp vụ |
+| Trung bình | Thêm tiêu chí mềm phân tán lớp của một môn trong tuần hoặc ưu tiên khung giờ mong muốn của giảng viên | Lịch khả thi hơn về nghiệp vụ (B và C đã được cài) |
+| Trung bình | Bổ sung khung `busy` mẫu vào `GaSchedule.json` (hoặc bộ dữ liệu kiểm thử riêng) | Kiểm chứng và tận dụng ràng buộc mềm B |
 | Thấp | Sửa cột "Tiết" trong console dùng `Constant.periodNumber()` | Đồng nhất với HTML |
 
 ---
@@ -798,16 +867,18 @@ và giá trị thực đo ở §9–§10.
 | `numberOfChromosomes` | 100 | 2–1000 | Kích thước quần thể `N` | — |
 | `trackBest` | 5 | 1…`N−1` | Số cá thể elit không bao giờ bị ghi đè | — |
 | `replaceByGeneration` | 8 | 1…`N−trackBest` | Số con lai cài vào quần thể mỗi thế hệ | 8 % quần thể trẻ hoá/thế hệ |
-| `numberOfCrossoverPoints` | 2 | 1…min(50, số lớp) | Số điểm cắt ⇒ 3 đoạn gen | — |
-| `mutationSize` | 2 | 1…số lớp | Số lớp bị dời khi đột biến kích hoạt | — |
+| `numberOfCrossoverPoints` | 2 | 1–50 (normalize ≤ số lớp) | Số điểm cắt ⇒ 3 đoạn gen | — |
+| `mutationSize` | 2 | 1–50 (normalize ≤ số lớp) | Số lần dời lớp khi đột biến kích hoạt | — |
 | `crossoverProbability` | 80 | 0–100 | Ngưỡng cổng lai ghép | **(80+1)/100 = 81 %** |
 | `mutationProbability` | 3 | 0–100 | Ngưỡng cổng đột biến | **(3+1)/100 = 4 %** |
 | `maxIterations` | 1000 | 1–100000 | Trần số thế hệ | — |
 | `maxStagnation` | 100 | 1–100000 | Số thế hệ fitness không đổi thì dừng | `|Δ| ≤ 1e-7` |
 | `minFitness` | 0.999 | 0.0–1.0 | Đích dừng sớm | so sánh **nghiêm** `>` |
-| `maxRepeat` | 9999 | *(đối số `run()`)* | Ngưỡng bật nhánh thích ứng | `repeat > maxRepeat/100` ⇒ **mã chết** mặc định |
+| `maxRepeat` | 9999 | *(đối số `run()`)* | Ngưỡng bật nhánh thích ứng | `repeat > maxRepeat/100` (từ 100); bị chặn bởi `break` khi `maxStagnation = 100`, nhưng bật khi `maxStagnation > 100` (§9.3) |
 
-Trọng số chấm điểm: `Criteria.weights = [1.0, 1.0, 1.0]` cho (P, G, N), `Criteria.busyPenalty = 0.2` cho B.
+Trọng số chấm điểm: `Criteria.weights = [1.0, 1.0, 1.0]` cho (P, G, N), `Criteria.hardPenalty = 1.0`,
+`Criteria.busyPenalty = 0.2` cho B, `Criteria.balancePenalty = 0.5` và
+`Criteria.balanceTolerance = 1.0` cho C (`imbalance` chuẩn hoá trong `[0, 1]`).
 
 Ba bất biến được `normalize()` ép buộc: `N ≥ 2`; `1 ≤ trackBest ≤ N − 1`;
 `1 ≤ replaceByGeneration ≤ N − trackBest`; ngoài ra `numberOfCrossoverPoints ≤ số lớp`
@@ -858,19 +929,19 @@ proto = Schedule(conf)
 np.random.seed(7); random.seed(7)
 pop = [proto.makeNewFromPrototype() for _ in range(100)]
 ch0 = pop[0]
-print(ch0.fitness, ch0.classes[conf.courseClasses[0]])      # 0.5041666…, 230
+print(ch0.fitness, ch0.classes[conf.courseClasses[0]])      # 0.5131184…, 230
 
 # §6.2 — lai ghép
 np.random.seed(1)
 dad = proto.makeNewFromPrototype(); mom = proto.makeNewFromPrototype()
 kid = dad.crossover(mom, 2, 100)        # p = 100 ⇒ cổng luôn cho qua
-print(dad.fitness, mom.fitness, kid.fitness)                 # 0.543056 / 0.583333 / 0.611111
+print(dad.fitness, mom.fitness, kid.fitness)                 # 0.555197 / 0.590072 / 0.617871
 
 # §7.2 — đột biến
 np.random.seed(101); m = proto.makeNewFromPrototype()
 before = dict(m.classes), dict(m.professors), m.fitness
 np.random.seed(102); m.mutation(2, 100)
-print(before[2], m.fitness)                                   # 0.643056 → 0.656944
+print(before[2], m.fitness)                                   # 0.652289 → 0.666113
 ```
 
 | Ví dụ | Seed quần thể/gen | Seed toán tử | Ghi chú |
@@ -878,8 +949,8 @@ print(before[2], m.fitness)                                   # 0.643056 → 0.6
 | §2.3, §3.2–3.3, §4.2 | `np.random.seed(7)` | — | `random.seed(7)` chỉ ảnh hưởng `selection`/`replacement` |
 | §6.2 | `np.random.seed(1)` | cùng seed (cùng dòng RNG) | `crossoverProbability = 100` để chắc chắn lai |
 | §7.2 | `np.random.seed(101)` | `np.random.seed(102)` | `mutationProbability = 100` để chắc chắn đột biến |
-| §9.2 run A | `np.random.seed(2026)` | đồng hồ | `alg.run()` dùng mặc định |
-| §9.2 run B, §10 | `np.random.seed(2026)` | đồng hồ | `maxIterations = 400`, `maxStagnation = 400` |
+| §9.2 run A | `np.random.seed(2026)` | đồng hồ | `alg.run()` dùng mặc định (`maxIterations=1000`, `maxStagnation=100`) |
+| §9.2 run B, §10 | `np.random.seed(2026)` | đồng hồ | `maxIterations = 1500`, `maxStagnation = 400` (bật nhánh thích ứng) |
 
 ---
 
@@ -891,8 +962,10 @@ print(before[2], m.fitness)                                   # 0.643056 → 0.6
 | Gen vị trí | `Schedule._classes[lop] = index ô mở đầu` | `model/Schedule.py` |
 | Gen giảng viên | `Schedule._professors[lop]` | `model/Schedule.py` |
 | Giải mã gen ⇄ toạ độ | `Reservation.getHashCode` / `Reservation.parse` | `model/Reservation.py` |
-| Hàm mục tiêu | `Schedule.calculateFitness` | `model/Schedule.py` |
-| Ràng buộc | `Criteria.isRoomOverlapped` / `isOverlappedProf` / `isInLunchBreak` | `model/Criteria.py` |
+| Hàm mục tiêu | `Schedule.calculateFitness` (cứng P/G/N trừ mềm B, C) | `model/Schedule.py` |
+| Ràng buộc cứng | `Criteria.isRoomOverlapped` / `isOverlappedProf` / `isInLunchBreak` | `model/Criteria.py` |
+| Ràng buộc mềm B | `Professor.isBusyAt` + vòng phạt trong `Schedule.calculateFitness` | `model/Professor.py`, `model/Schedule.py` |
+| Ràng buộc mềm C | `Criteria.teachingBalance` + `Configuration.eligibleProfessorIds` | `model/Criteria.py`, `model/Configuration.py` |
 | Khởi tạo quần thể | `GeneticAlgorithm.initialize` | `algorithm/GeneticAlgorithm.py` |
 | Chọn cha mẹ | `GeneticAlgorithm.selection` (uniform random pairing) | `algorithm/GeneticAlgorithm.py` |
 | Lai ghép | `Schedule.crossover` (multi-point theo thứ tự lớp) | `model/Schedule.py` |

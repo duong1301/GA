@@ -407,13 +407,16 @@ class Trace:
 
     @staticmethod
     def softCriteria(solution):
-        """In bảng tóm tắt ràng buộc mềm B và trọng số.
+        """In bảng tóm tắt ràng buộc mềm B, C và trọng số.
 
         Chấm lại y hệt Schedule.calculateFitness để con số in ra khớp với phạt đã
-        trừ vào fitness: đếm theo LỚP (một lớp dính bao nhiêu ô bận cũng chỉ tính
-        một lần), so (ngày, offset) với Professor.BusySlots bằng isBusyAt.
-        Tổng phạt mềm của thế hệ = busy_violations × Criteria.busyPenalty, quy ra
-        fitness là chia tiếp cho (3 × số lớp).
+        trừ vào fitness:
+          - B: đếm theo LỚP (một lớp dính bao nhiêu ô bận cũng chỉ tính một lần),
+            so (ngày, offset) với Professor.BusySlots bằng isBusyAt.
+          - C: dùng chung Criteria.teachingBalance để lấy mức lệch tải giữa các
+            giảng viên (chỉ tính người có thể nhận ít nhất một lớp).
+        Tổng phạt mềm của thế hệ = busy_violations × Criteria.busyPenalty +
+        balance["penalty"], quy ra fitness là chia tiếp cho (3 × số lớp).
         """
         classes = getattr(solution, "classes", None) or {}
         professors = getattr(solution, "professors", None) or {}
@@ -428,12 +431,24 @@ class Trace:
             if any(prof.isBusyAt(day, time + off) for off in range(dur)):
                 busy_violations += 1
 
+        balance = {
+            "target": 0.0,
+            "maxDeviation": 0.0,
+            "penalty": 0.0,
+        }
+        configuration = getattr(solution, "configuration", None)
+        if configuration is not None and classes:
+            balance = Criteria.teachingBalance(configuration, classes, professors)
 
         t = Table(["Mã", "Ràng buộc mềm", "Giá trị", "Phạt"], ["c", "l", "r", "r"])
         t.indent = "    "
         t.add(["B", "Tránh khung giờ bận của GV",
                "{} lớp dính bận".format(busy_violations),
                "×{:g}".format(Criteria.busyPenalty)])
+        t.add(["C", "Cân bằng số tiết dạy của GV",
+               "TB {:.1f} tiết · lệch tối đa {:.1f}".format(
+                   balance["target"], balance["maxDeviation"]),
+               "×{:g}".format(Criteria.balancePenalty)])
         t.show()
 
     @staticmethod

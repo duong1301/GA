@@ -83,6 +83,16 @@ for cc, idx in best.classes.items():
 print(f"  MỀM  - lớp dính khung GV bận: {busy_conflicts} "
       f"(phạt ×{Criteria.busyPenalty:g}/lớp, cứng ×{Criteria.hardPenalty:g})")
 
+# Ràng buộc mềm C: cân bằng số tiết dạy giữa các giảng viên
+balance = Criteria.teachingBalance(config, best.classes, best.professors)
+print(f"  MỀM  - cân bằng số tiết dạy : TB {balance['target']:.1f} tiết/GV, "
+      f"lệch tối đa {balance['maxDeviation']:.1f} tiết, "
+      f"phạt {balance['penalty']:.3f} (×{Criteria.balancePenalty:g} tối đa)")
+for prof in sorted(config.professors, key=lambda item: item.Id):
+    load = balance["loads"].get(prof.Id, 0)
+    print(f"          {prof.Name:<18}: {load:>3} tiết "
+          f"(lệch {load - balance['target']:+.1f})")
+
 total_bad = conf_room + conf_prof + conf_lunch
 print(f"=> {'THỜI KHÓA BIỂU HỢP LỆ (ràng buộc cứng)' if total_bad == 0 else f'CÒN {total_bad} LỖI CỨNG'}")
 

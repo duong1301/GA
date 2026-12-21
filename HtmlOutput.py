@@ -3,7 +3,7 @@
 HtmlOutput chỉ sinh chuỗi: nhận nhiễm sắc thể tốt nhất (Schedule) và lịch sử
 các thế hệ do Trace.get_history() trả về, rồi dựng MỘT trang HTML tự chứa gồm
   - khối đầu trang: quy mô bài toán + độ phù hợp (fitness) của lời giải,
-  - chú thích 3 ràng buộc cứng P/G/N và ràng buộc mềm B,
+  - chú thích 3 ràng buộc cứng P/G/N và 2 ràng buộc mềm B (giờ bận), C (cân bằng tải),
   - dữ liệu đầu vào (giảng viên / lớp học phần / phòng học + lưới giờ bận),
   - thời khoá biểu cuối cùng theo phòng học và theo giảng viên,
   - biểu đồ fitness qua các thế hệ và lưới thế hệ bấm-để-xem-lịch.
@@ -65,12 +65,17 @@ class HtmlOutput:
         "Lớp bị xếp vào khung nghỉ trưa 12h-13h",
     )
 
-    # Ký hiệu + nhãn của RÀNG BUỘC MỀM tối ưu lịch giảng dạy.
-    # B là ràng buộc mềm duy nhất được cài đặt: lớp bị xếp vào khung giờ bận của
-    # chính giảng viên được giao, phạt Criteria.busyPenalty = 0.2 điểm và chỉ tính
-    # MỘT LẦN cho mỗi lớp (dù dính mấy tiết bận). Nhẹ hơn vi phạm cứng (1.0 điểm).
-    SOFT_CRITERIAS = ('B',)
-    SOFT_LABELS = ("Tránh khung giờ bận của giảng viên",)
+    # Ký hiệu + nhãn của các RÀNG BUỘC MỀM tối ưu lịch giảng dạy.
+    #   B — lớp bị xếp vào khung giờ bận của chính giảng viên được giao, phạt
+    #       Criteria.busyPenalty = 0.2 điểm và chỉ tính MỘT LẦN cho mỗi lớp.
+    #   C — số tiết dạy giữa các giảng viên lệch nhau quá dung sai, phạt theo
+    #       Criteria.teachingBalance (tối đa Criteria.balancePenalty = 0.5 điểm).
+    # Cả hai đều nhẹ hơn vi phạm cứng (1.0 điểm).
+    SOFT_CRITERIAS = ('B', 'C')
+    SOFT_LABELS = (
+        "Tránh khung giờ bận của giảng viên",
+        "Cân bằng số tiết dạy giữa giảng viên",
+    )
     # Chuỗi 14 nhãn cho 14 hàng bảng, index = periodId (offset 0-based + 1):
     #   PERIODS[0] = "" (hàng tiêu đề), PERIODS[7] = "Nghỉ trưa"
     #   (vì offset nghỉ trưa LUNCH_PERIOD = 6 -> periodId 7).
@@ -901,6 +906,15 @@ class HtmlOutput:
         }
 
         .badge.badge--busy::before { background: var(--soft); }
+
+        /* Huy hiệu lệch tải giảng dạy (ràng buộc mềm C) — cùng tông cam mềm */
+        .badge.badge--balance {
+            color: var(--soft);
+            background: var(--soft-bg);
+            border-color: var(--soft-border);
+        }
+
+        .badge.badge--balance::before { background: var(--soft); }
 
         .tag-continued {
             color: #92400e;
@@ -3014,13 +3028,17 @@ class HtmlOutput:
 
     @staticmethod
     def getProfessorTable(professor, profId, entries_by_slot,
-                          total_hours, number_of_courses, busy_classes=0):
+                          total_hours, number_of_courses, busy_classes=0,
+                          average_hours=None, balance_deviation=None):
         """Bảng thời khóa biểu của một giảng viên, kèm badge tổng kết tuần.
 
         Bảng dùng chung getScheduleTable nhưng với busy_slots = professor.BusySlots
         (tập (ngày, offset) 0-based) để tô mờ những ô trống nằm trong giờ bận;
         total_hours là tổng Duration các lớp được giao, number_of_courses là số
         môn khác nhau, busy_classes là số lớp dính ràng buộc mềm B.
+        average_hours / balance_deviation là trung bình tải và độ lệch của giảng
+        viên này so với trung bình (ràng buộc mềm C); lệch quá dung sai sẽ mang
+        màu cam để dễ nhận ra người dạy quá nhiều hay quá ít.
         """
         table = HtmlOutput.getScheduleTable(
             profId,
@@ -3035,6 +3053,16 @@ class HtmlOutput:
             f'{busy_classes} lớp dính bận</span>'
             if busy_classes else ""
         )
+        balance_badge = ""
+        if average_hours is not None and balance_deviation is not None:
+            exceeds = abs(balance_deviation) > Criteria.balanceTolerance
+            badge_class = "badge badge--balance" if exceeds else "badge"
+            balance_badge = (
+                f'<span class="{badge_class}" '
+                'title="Chênh lệch số tiết so với mức trung bình của giảng viên '
+                '(ràng buộc mềm C)">'
+                f'lệch {balance_deviation:+.1f} tiết · TB {average_hours:.1f}</span>'
+            )
         return (
             '<details class="room prof-item" open>'
             '<summary class="room-head">'
@@ -3045,6 +3073,7 @@ class HtmlOutput:
             '<div class="room-badges">'
             f'<span class="badge">{total_hours} tiết/tuần</span>'
             f'<span class="badge">{number_of_courses} môn</span>'
+            f'{balance_badge}'
             f'{busy_badge}'
             '</div>'
             '</summary>'
@@ -3084,6 +3113,12 @@ class HtmlOutput:
             hours[profId] += cc.Duration
             courses[profId].add(cc.Course.Name)
 
+        # Mức trung bình + độ lệch tải của ràng buộc mềm C (dùng chung công thức
+        # với fitness để badge trên từng giảng viên khớp với chú thích).
+        balance = Criteria.teachingBalance(
+            configuration, solution.classes, professors_map
+        )
+
         sections = []
         for professor in sorted(
             configuration._professors.values(), key=lambda item: item.Id
@@ -3100,6 +3135,8 @@ class HtmlOutput:
                     hours[profId],
                     len(courses[profId]),
                     busy_classes.get(profId, 0),
+                    average_hours=balance["target"],
+                    balance_deviation=hours[profId] - balance["target"],
                 )
             )
         return "".join(sections)
@@ -3833,13 +3870,16 @@ class HtmlOutput:
 
     @staticmethod
     def getSoftMetrics(solution):
-        """Đếm số lớp vi phạm ràng buộc mềm B, dùng cho chú thích kết quả.
+        """Số liệu của các ràng buộc mềm B và C, dùng cho chú thích kết quả.
 
-        Đây là bản mô phỏng lại phần phạt mềm của Schedule.calculateFitness:
-        với mỗi lớp, chỉ cần MỘT tiết trùng khung bận của giảng viên được giao là
-        lớp đó bị tính một lần (break), mức phạt busyPenalty = 0.2 điểm/lớp.
-        Vòng lặp ở đây dùng offset 0-based của reservation.Time — cùng quy ước
-        với isBusyAt(day, offset), khác với periodId 1-based của bảng lịch.
+        B: bản mô phỏng lại phần phạt mềm của Schedule.calculateFitness — mỗi
+        lớp chỉ cần MỘT tiết trùng khung bận của giảng viên được giao là tính
+        một lần (break), mức phạt busyPenalty = 0.2 điểm/lớp. Vòng lặp dùng offset
+        0-based của reservation.Time — cùng quy ước với isBusyAt(day, offset).
+
+        C: trả về dict thống kê của Criteria.teachingBalance (loads, target,
+        maxDeviation, imbalance, penalty) để chú thích và bảng giảng viên dùng
+        chung đúng một con số với fitness.
         """
         classes = getattr(solution, "classes", None) or {}
         professors = getattr(solution, "professors", None) or {}
@@ -3855,27 +3895,47 @@ class HtmlOutput:
             if any(prof.isBusyAt(day, time + off) for off in range(dur)):
                 busy_violations += 1
 
-        return {'B': busy_violations}
+        configuration = getattr(solution, "configuration", None)
+        balance = None
+        if configuration is not None and classes:
+            balance = Criteria.teachingBalance(configuration, classes, professors)
+
+        return {'B': busy_violations, 'C': balance}
 
     @staticmethod
     def getSoftLegendHtml(solution):
         """Dựng mục 'Ràng buộc mềm' hiển thị ký hiệu + trọng số + giá trị hiện tại.
 
-        Mức phạt hiển thị lấy thẳng từ Criteria.busyPenalty (0.2) và so với
-        Criteria.hardPenalty (1.0) để người đọc hiểu vì sao GA luôn sửa P/G/N trước.
+        Mức phạt hiển thị lấy thẳng từ Criteria.busyPenalty (0.2),
+        Criteria.balancePenalty (0.5) và so với Criteria.hardPenalty (1.0) để
+        người đọc hiểu vì sao GA luôn sửa P/G/N trước.
         """
         metrics = HtmlOutput.getSoftMetrics(solution)
         classes = getattr(solution, "classes", None) or {}
         has_solution = bool(classes)
 
         # trọng số của từng ràng buộc mềm (để người dùng thấy mức phạt)
-        weights = {'B': Criteria.busyPenalty}
+        weights = {
+            'B': Criteria.busyPenalty,
+            'C': Criteria.balancePenalty,
+        }
 
         def fmt(letter):
             if not has_solution:
                 return "—"
-            value = metrics.get(letter, 0)
-            return f"{value} lớp dính bận"
+            if letter == 'B':
+                value = metrics.get('B', 0)
+                return f"{value} lớp dính bận"
+            if letter == 'C':
+                balance = metrics.get('C')
+                if not balance:
+                    return "—"
+                return (
+                    f"TB {balance['target']:.1f} tiết/GV · "
+                    f"lệch tối đa {balance['maxDeviation']:.1f} tiết "
+                    f"(phạt {balance['penalty']:.3f})"
+                )
+            return "—"
 
         items = "".join(
             '<li class="legend-item legend-item--soft">'
@@ -3894,8 +3954,8 @@ class HtmlOutput:
             'ràng buộc cứng</strong>: một vi phạm mềm phạt dưới '
             f'{Criteria.hardPenalty:g} điểm, trong khi một vi phạm cứng mất trọn '
             f'{Criteria.hardPenalty:g} điểm. Thuật toán vì thế sửa P/G/N trước, '
-            'rồi mới tối ưu giờ rảnh của giảng viên. '
-            'B = bận.</p>'
+            'rồi mới tối ưu giờ rảnh và cân bằng số tiết của giảng viên. '
+            'B = bận · C = cân bằng tải.</p>'
             '</div>'
             f'<ul class="legend-items">{items}</ul>'
         )

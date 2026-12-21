@@ -47,6 +47,23 @@ class Configuration:
     def numberOfProfessors(self) -> int:
         return len(self._professors)
 
+    @property
+    # Danh sách giảng viên đã phân tích, sắp theo ID tăng dần
+    def professors(self) -> list:
+        return [self._professors[key] for key in sorted(self._professors)]
+
+    # Tập ID giảng viên có thể nhận ít nhất một lớp của bài toán.
+    # Dùng cho ràng buộc mềm C: chỉ những người thật sự dạy được một môn đang
+    # có lớp mới được tính vào mức trung bình, nhờ đó giảng viên không dạy được
+    # môn nào không bị coi là "thiếu tiết" và không kéo mục tiêu xuống.
+    def eligibleProfessorIds(self) -> set:
+        course_ids = {cc.Course.Id for cc in self._courseClasses}
+        ids = set()
+        for course_id in course_ids:
+            for professor in self._professorsByCourse.get(course_id, ()):
+                ids.add(professor.Id)
+        return ids
+
     # Trả về môn học có ID được chỉ định
     # Nếu không có môn học nào với ID đó thì hàm trả về NULL
     def getCourseById(self, id) -> Course:

@@ -19,10 +19,11 @@ CÁCH MÃ HOÁ (genome)
 CÔNG THỨC FITNESS
   điểm = Σ_lớp Σ_{i∈{P,G,N}} (1 nếu đạt, nếu vi phạm trừ 1 - weights[i])
          − (số lớp bị xếp vào khung bận của giảng viên × Criteria.busyPenalty)
+         − (Criteria.balancePenalty × mức lệch tải giảng dạy)
   fitness = điểm / len(_criteria) = điểm / (3 × số lớp)
   Vì weights = [1.0, 1.0, 1.0], một vi phạm cứng làm mất trọn 1 điểm (≈ 1/(3×sốLớp)
-  fitness), còn vi phạm mềm B chỉ mất 0.2 điểm — ràng buộc mềm không bao giờ
-  đắt hơn ràng buộc cứng.
+  fitness), còn vi phạm mềm B chỉ mất 0.2 điểm và toàn bộ phạt cân bằng C tối đa
+  0.5 điểm — ràng buộc mềm không bao giờ đắt hơn ràng buộc cứng.
 """
 from .Constant import Constant
 from .CourseClass import CourseClass
@@ -347,6 +348,7 @@ class Schedule:
         điểm_cứng = Σ_{lớp k} Σ_{i ∈ {P,G,N}} (1 nếu cờ i của lớp k đạt,
                                                   1 - weights[i] nếu vi phạm)
         điểm_mềm  = Σ_{lớp k} (busyPenalty nếu lớp k dính khung bận của GV được gán)
+                    + balancePenalty × imbalance   (xem Criteria.teachingBalance)
         fitness   = (điểm_cứng - điểm_mềm) / len(_criteria)
                   = (điểm_cứng - điểm_mềm) / (3 × số lớp)  ∈ [0, 1] (có thể âm
                     nếu trùng nghỉ trưa/room quá nhiều kết hợp phạt mềm)
@@ -354,6 +356,8 @@ class Schedule:
         Mỗi lớp tối đa 3 điểm cứng, tương ứng 3 tiêu chí P - G - N.
         Phạt mềm B tính THEO LỚP (một lần cho dù lớp dính bao nhiêu ô bận), nên
         một lớp dài 5 tiết nằm trọn trong khung bận cũng chỉ mất 0.2 điểm.
+        Phạt mềm C tính theo mức lệch số tiết dạy của từng giảng viên so với
+        trung bình và bị chuẩn hoá để tổng phạt không vượt quá balancePenalty.
         """
         # điểm số của nhiễm sắc thể
         score = 0
@@ -431,6 +435,13 @@ class Schedule:
                 if prof.isBusyAt(day, time + off):
                     softPenalty += Criteria.busyPenalty
                     break  # chỉ phạt một lần cho mỗi lớp bị trùng khung bận
+
+        # --- 2) Cân bằng số tiết dạy giữa các giảng viên (C) ---
+        # Mức lệch tải được chuẩn hoá về [0, 1] rồi nhân balancePenalty, nên tổng
+        # phạt của C luôn ≤ balancePenalty < hardPenalty: GA không bao giờ đánh
+        # đổi một vi phạm cứng P/G/N để lấy lịch cân bằng hơn.
+        balance = Criteria.teachingBalance(configuration, self._classes, professors)
+        softPenalty += balance["penalty"]
 
         score -= softPenalty
 
