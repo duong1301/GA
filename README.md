@@ -213,6 +213,8 @@ Thời gian chạy phụ thuộc vào dữ liệu đầu vào, kích thước qu
 
 # Cách chạy
 
+> Hướng dẫn cài đặt và chạy chi tiết cho Windows, macOS và Linux: xem [`HUONG_DAN_CAI_DAT_VA_CHAY.md`](HUONG_DAN_CAI_DAT_VA_CHAY.md).
+
 ## Chạy từ dòng lệnh
 
 ```powershell
@@ -305,6 +307,7 @@ Project hiện chỉ dùng `GeneticAlgorithm`; các thuật toán tối ưu đa 
 
 # Thư viện yêu cầu
 
+- Python >= 3.10 (khuyến nghị 3.13.x hoặc 3.14.x; CI dùng Python 3.14.4)
 - `numpy >= 1.2.0`
 
 # Giải thích kết quả xuất ra
